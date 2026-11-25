@@ -1,0 +1,7 @@
+{
+  "name": "Sabbah — سبّح",
+  "description": "Digital Islamic Tasbih, Adhkar, Qibla & Prayer Times, and Noble Quran Reader & Audio application.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

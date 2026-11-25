@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "TasbihLeaderboardEntry": {
+      "title": "TasbihLeaderboardEntry",
+      "description": "Public leaderboard entry storing a user's Tasbih progress without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the participant."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public display name shown on the Tasbih leaderboard."
+        },
+        "totalCount": {
+          "type": "integer",
+          "description": "Cumulative Tasbih count synced by the participant (0 to 10000000)."
+        },
+        "todayCount": {
+          "type": "integer",
+          "description": "Tasbih count recorded for todayDate (0 to 500000)."
+        },
+        "todayDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local YYYY-MM-DD date associated with todayCount."
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Consecutive active Tasbih days (0 to 36500)."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Explicit opt-in visibility flag (must be true for leaderboard entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "totalCount",
+        "todayCount",
+        "todayDate",
+        "streak",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TasbihDailyStat": {
+      "title": "TasbihDailyStat",
+      "description": "Per-user daily Tasbih count record used to visualize 7-day progress trends.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local calendar date in YYYY-MM-DD format."
+        },
+        "count": {
+          "type": "integer",
+          "description": "Total Tasbih taps recorded on this date (0 to 500000)."
+        },
+        "dhikrCompleted": {
+          "type": "integer",
+          "description": "Number of completed Tasbih target cycles on this date (0 to 10000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "date",
+        "count",
+        "dhikrCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/tasbih_leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/TasbihLeaderboardEntry"
+      },
+      "description": "Public Tasbih leaderboard collection indexed by participant UID, containing no PII."
+    },
+    "/tasbih_daily_stats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/TasbihDailyStat"
+      },
+      "description": "Private per-user daily Tasbih statistics keyed by {uid}_{YYYY-MM-DD}."
+    }
+  }
+}
