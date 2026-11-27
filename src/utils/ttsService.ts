@@ -10,6 +10,14 @@ const RECITER_SERVERS: Record<ReciterId, { server: string; path: string }> = {
   husary: { server: 'https://server13.mp3quran.net/husr', path: 'husr' },
 };
 
+const RECITER_AYAH_SERVERS: Record<ReciterId, string> = {
+  sudais: 'https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps',
+  shuraim: 'https://everyayah.com/data/Saood_ash-Shuraym_128kbps',
+  alafasy: 'https://everyayah.com/data/Alafasy_128kbps',
+  maher: 'https://everyayah.com/data/MaherAlMuaiqly128kbps',
+  husary: 'https://everyayah.com/data/Husary_128kbps',
+};
+
 export const RECITER_NAMES: Record<ReciterId, string> = {
   sudais: 'عبد الرحمن السديس',
   shuraim: 'سعود الشريم',
@@ -23,6 +31,18 @@ function generateRecitationUrl(surahNumber: number, reciter: ReciterId): string 
   if (!config) return '';
   const padded = String(surahNumber).padStart(3, '0');
   return `${config.server}/${padded}.mp3`;
+}
+
+function generateAyahRecitationUrl(
+  surahNumber: number,
+  ayahNumber: number,
+  reciter: ReciterId
+): string {
+  const server = RECITER_AYAH_SERVERS[reciter];
+  if (!server) return '';
+  const sPad = String(surahNumber).padStart(3, '0');
+  const aPad = String(ayahNumber).padStart(3, '0');
+  return `${server}/${sPad}${aPad}.mp3`;
 }
 
 export interface TTSSpeakOptions {
@@ -174,6 +194,17 @@ class TTSService {
     return url || null;
   }
 
+  getAyahRecitationUrl(
+    surahNumber: number,
+    ayahNumber: number,
+    reciter?: ReciterId
+  ): string | null {
+    const selectedReciter = reciter || this.currentReciter;
+    if (surahNumber < 1 || surahNumber > 114 || ayahNumber < 1) return null;
+    const url = generateAyahRecitationUrl(surahNumber, ayahNumber, selectedReciter);
+    return url || null;
+  }
+
   getAvailableReciters(): { id: ReciterId; name: string }[] {
     return Object.entries(RECITER_NAMES).map(([id, name]) => ({
       id: id as ReciterId,
@@ -188,3 +219,8 @@ audioCoordinator.register('tts', () => {
 });
 export const getQuranRecitationUrl = (surahNumber: number, reciter?: ReciterId) =>
   ttsService.getQuranRecitationUrl(surahNumber, reciter);
+export const getAyahRecitationUrl = (
+  surahNumber: number,
+  ayahNumber: number,
+  reciter?: ReciterId
+) => ttsService.getAyahRecitationUrl(surahNumber, ayahNumber, reciter);

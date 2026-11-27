@@ -25,6 +25,7 @@ import {
   googleProvider,
   handleFirestoreError,
   OperationType,
+  reportFirestoreError,
 } from '@/lib/firebase';
 import { getLocalDateKey } from '@/utils/notificationService';
 import { storage } from '@/utils/storage';
@@ -168,7 +169,7 @@ export function useTasbihLeaderboard({
       (err) => {
         setIsLoading(false);
         setErrorMessage('تعذر تحميل لوحة المتصدرين حالياً');
-        handleFirestoreError(err, OperationType.LIST, COLLECTION_PATH);
+        reportFirestoreError(err, OperationType.LIST, COLLECTION_PATH);
       }
     );
 
@@ -183,7 +184,7 @@ export function useTasbihLeaderboard({
   const syncScore = useCallback(
     async (customName?: string) => {
       const currentUser = auth.currentUser;
-      if (!currentUser) return;
+      if (!currentUser || !currentUser.emailVerified) return;
 
       const metrics = latestMetricsRef.current;
       const safeTotal = clampInt(metrics.totalCount, LEADERBOARD_LIMITS.TOTAL_COUNT_MAX);
@@ -281,7 +282,7 @@ export function useTasbihLeaderboard({
 
   // Debounced background sync while signed in and participating on the leaderboard
   useEffect(() => {
-    if (!authReady || !user || !hasSnapshotLoaded) return;
+    if (!authReady || !user || !user.emailVerified || !hasSnapshotLoaded) return;
     const sig = `${user.uid}|${totalCount}|${todayCount}|${todayDate}|${streak}`;
     if (lastSyncedSignatureRef.current.startsWith(sig)) return;
 
@@ -297,7 +298,7 @@ export function useTasbihLeaderboard({
   const updateDisplayName = useCallback(
     async (newName: string) => {
       const currentUser = auth.currentUser;
-      if (!currentUser) return;
+      if (!currentUser || !currentUser.emailVerified) return;
       const cleanName = sanitizeDisplayName(newName, '');
       if (!cleanName) {
         throw new Error('يرجى إدخال اسم صالح (1 إلى 40 حرفاً)');
@@ -346,6 +347,7 @@ export function useTasbihLeaderboard({
     setIsSigningIn(true);
     setErrorMessage(null);
     try {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -358,6 +360,10 @@ export function useTasbihLeaderboard({
       setIsSigningIn(false);
     }
   }, []);
+
+  const switchGoogleAccount = useCallback(async () => {
+    await signInWithGoogle();
+  }, [signInWithGoogle]);
 
   const signOutUser = useCallback(async () => {
     await signOut(auth);
@@ -389,12 +395,24 @@ export function useTasbihLeaderboard({
     return idx >= 0 ? idx + 1 : null;
   }, [user, entries, getSortedEntries]);
 
+  const cloudActiveTodayCount = useMemo(() => {
+    return entries.filter(
+      (e) => e.todayDate === currentLocalDate && e.todayCount > 0
+    ).length;
+  }, [entries, currentLocalDate]);
+
+  const cloudTotalTasbih = useMemo(() => {
+    return entries.reduce((sum, e) => sum + e.totalCount, 0);
+  }, [entries]);
+
   return {
     user,
     authReady,
     entries,
     myEntry,
     myRank,
+    cloudActiveTodayCount,
+    cloudTotalTasbih,
     isLoading,
     isSyncing,
     isSigningIn,
@@ -402,6 +420,7 @@ export function useTasbihLeaderboard({
     currentLocalDate,
     getSortedEntries,
     signInWithGoogle,
+    switchGoogleAccount,
     signOutUser,
     syncScore,
     updateDisplayName,

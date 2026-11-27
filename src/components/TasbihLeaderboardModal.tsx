@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Trash2,
   Trophy,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -22,16 +23,24 @@ import {
   type LeaderboardEntry,
   type LeaderboardSortMode,
 } from '@/hooks/useTasbihLeaderboard';
+import {
+  computeTotalTasbihParticipants,
+  sanitizeLocalUserName,
+  type TasbihLocalUser,
+} from '@/hooks/useTasbihUsers';
 import type { User } from 'firebase/auth';
 
 interface TasbihLeaderboardModalProps {
   open: boolean;
+  initialShowAddUser?: boolean;
   onClose: () => void;
   user: User | null;
   authReady: boolean;
   entries: LeaderboardEntry[];
   myEntry: LeaderboardEntry | null;
   myRank: number | null;
+  cloudActiveTodayCount: number;
+  cloudTotalTasbih: number;
   isLoading: boolean;
   isSyncing: boolean;
   isSigningIn: boolean;
@@ -40,8 +49,14 @@ interface TasbihLeaderboardModalProps {
   localTotalCount: number;
   localTodayCount: number;
   localStreak: number;
+  localUsers: TasbihLocalUser[];
+  activeLocalUserId: string;
+  onAddLocalUser: (name: string) => TasbihLocalUser;
+  onSwitchLocalUser: (id: string) => void;
+  onRemoveLocalUser: (id: string) => void;
   getSortedEntries: (mode: LeaderboardSortMode) => LeaderboardEntry[];
   onSignIn: () => Promise<void>;
+  onSwitchGoogleAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onUpdateDisplayName: (name: string) => Promise<void>;
@@ -74,12 +89,15 @@ function formatNumber(n: number): string {
 
 export function TasbihLeaderboardModal({
   open,
+  initialShowAddUser = false,
   onClose,
   user,
   authReady,
   entries,
   myEntry,
   myRank,
+  cloudActiveTodayCount,
+  cloudTotalTasbih,
   isLoading,
   isSyncing,
   isSigningIn,
@@ -88,8 +106,14 @@ export function TasbihLeaderboardModal({
   localTotalCount,
   localTodayCount,
   localStreak,
+  localUsers,
+  activeLocalUserId,
+  onAddLocalUser,
+  onSwitchLocalUser,
+  onRemoveLocalUser,
   getSortedEntries,
   onSignIn,
+  onSwitchGoogleAccount,
   onSignOut,
   onSyncNow,
   onUpdateDisplayName,
@@ -104,12 +128,18 @@ export function TasbihLeaderboardModal({
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [showAddUserForm, setShowAddUserForm] = useState(false);
+  const [newUserName, setNewUserName] = useState('');
 
   useEffect(() => {
     if (!open) {
       setIsEditingName(false);
+      setShowAddUserForm(false);
+      setNewUserName('');
+    } else if (initialShowAddUser) {
+      setShowAddUserForm(true);
     }
-  }, [open]);
+  }, [open, initialShowAddUser]);
 
   useEffect(() => {
     if (!open) return;
@@ -133,7 +163,57 @@ export function TasbihLeaderboardModal({
 
   const topThree = useMemo(() => sortedEntries.slice(0, 3), [sortedEntries]);
 
+  const totalTasbihParticipants = useMemo(
+    () =>
+      computeTotalTasbihParticipants({
+        deviceUsersCount: localUsers.length,
+        cloudParticipantsCount: entries.length,
+        isSignedIn: Boolean(user),
+      }),
+    [localUsers.length, entries.length, user]
+  );
+
+  const localActiveToday = useMemo(
+    () =>
+      localUsers.filter(
+        (u) => u.todayDate === currentLocalDate && u.todayCount > 0
+      ).length,
+    [localUsers, currentLocalDate]
+  );
+
+  const combinedActiveToday = useMemo(() => {
+    if (user && entries.length > 0) {
+      return Math.max(cloudActiveTodayCount, localActiveToday);
+    }
+    return localActiveToday;
+  }, [user, entries.length, cloudActiveTodayCount, localActiveToday]);
+
+  const combinedTotalCounts = useMemo(() => {
+    const localSum = localUsers.reduce((sum, u) => sum + u.totalCount, 0);
+    if (user && entries.length > 0) {
+      return Math.max(cloudTotalTasbih, localSum);
+    }
+    return Math.max(localTotalCount, localSum);
+  }, [user, entries.length, cloudTotalTasbih, localUsers, localTotalCount]);
+
   if (!open) return null;
+
+  const handleAddLocalUserSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = sanitizeLocalUserName(newUserName, '');
+    if (!cleaned) {
+      showToast('يرجى إدخال اسم المستخدم أولاً', 'error');
+      return;
+    }
+    try {
+      const added = onAddLocalUser(cleaned);
+      setNewUserName('');
+      setShowAddUserForm(false);
+      showToast(`تمت إضافة "${added.name}" وتفعيله الآن`, 'success');
+    } catch {
+      showToast('تعذر إضافة المستخدم، يرجى إدخال اسم صالح', 'error');
+    }
+  };
 
   const handleStartEditName = () => {
     const fallback = myEntry?.displayName || user?.displayName || 'مسبّح';
@@ -270,24 +350,20 @@ export function TasbihLeaderboardModal({
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-extrabold truncate">
-                لوحة المتصدرين للتسبيح
+                المسبّحون ولوحة المتصدرين
               </h2>
               <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
-                {user ? (
-                  <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    <span>{entries.length} مشارك</span>
-                    {activeRankForSort !== null && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span style={{ color: theme.accent }}>
-                          ترتيبك #{activeRankForSort}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                ) : (
-                  'تنافسوا في ذكر الله وتسبيحه'
-                )}
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <span>عدد المسبّحين: {formatNumber(totalTasbihParticipants)}</span>
+                  {activeRankForSort !== null && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span style={{ color: theme.accent }}>
+                        ترتيبك #{activeRankForSort}
+                      </span>
+                    </>
+                  )}
+                </span>
               </p>
             </div>
           </div>
@@ -297,7 +373,7 @@ export function TasbihLeaderboardModal({
             onClick={onClose}
             className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
             style={{ color: theme.textSecondary }}
-            aria-label="إغلاق لوحة المتصدرين"
+            aria-label="إغلاق نافذة المسبّحين"
           >
             <X size={20} />
           </button>
@@ -305,6 +381,188 @@ export function TasbihLeaderboardModal({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Live Tasbih Users Summary Strip */}
+          <div
+            className="rounded-2xl border p-3.5 grid grid-cols-3 gap-2 text-center"
+            style={{
+              backgroundColor: theme.cardElevated,
+              borderColor: theme.border,
+            }}
+          >
+            <div>
+              <p className="text-lg sm:text-xl font-black tabular-nums" style={{ color: theme.accent }}>
+                {formatNumber(totalTasbihParticipants)}
+              </p>
+              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                عدد المسبّحين
+              </p>
+            </div>
+            <div>
+              <p className="text-lg sm:text-xl font-black tabular-nums">
+                {formatNumber(combinedActiveToday)}
+              </p>
+              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                النشطون اليوم
+              </p>
+            </div>
+            <div>
+              <p className="text-lg sm:text-xl font-black tabular-nums">
+                {formatNumber(combinedTotalCounts)}
+              </p>
+              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                إجمالي التسبيح
+              </p>
+            </div>
+          </div>
+
+          {/* On-Device Users Management (Add / Switch Users) */}
+          <div
+            className="rounded-2xl border p-4 space-y-3"
+            style={{
+              backgroundColor: theme.cardElevated,
+              borderColor: theme.border,
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold">
+                  المسبّحون على هذا الجهاز ({localUsers.length})
+                </h3>
+                <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                  أضف مستخدماً جديداً أو بدّل بين المستخدمين لحساب تسبيح كل شخص
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddUserForm((prev) => !prev)}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: theme.buttonBg,
+                  color: theme.buttonText,
+                }}
+              >
+                <UserPlus size={14} />
+                <span>إضافة مستخدم</span>
+              </button>
+            </div>
+
+            {showAddUserForm && (
+              <form
+                onSubmit={handleAddLocalUserSubmit}
+                className="flex items-center gap-2 pt-1"
+              >
+                <input
+                  type="text"
+                  value={newUserName}
+                  maxLength={40}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="اكتب اسم المسبّح الجديد..."
+                  className="flex-1 min-h-[42px] px-3 py-2 rounded-xl border bg-transparent text-sm font-bold focus:outline-none"
+                  style={{ borderColor: theme.accent, color: theme.text }}
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-4 rounded-xl text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                  style={{
+                    backgroundColor: theme.buttonBg,
+                    color: theme.buttonText,
+                  }}
+                >
+                  حفظ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddUserForm(false);
+                    setNewUserName('');
+                  }}
+                  className="min-h-[42px] min-w-[42px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                  aria-label="إلغاء"
+                >
+                  <X size={16} />
+                </button>
+              </form>
+            )}
+
+            <div className="space-y-2">
+              {localUsers.map((localUser) => {
+                const isSelected = localUser.id === activeLocalUserId;
+                const userToday =
+                  localUser.todayDate === currentLocalDate ? localUser.todayCount : 0;
+
+                return (
+                  <div
+                    key={localUser.id}
+                    className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2"
+                    style={{
+                      borderColor: isSelected ? theme.accent : theme.border,
+                      backgroundColor: isSelected
+                        ? isGolden
+                          ? 'rgba(245, 196, 81, 0.12)'
+                          : isDarkLike
+                            ? 'rgba(212, 168, 83, 0.12)'
+                            : 'rgba(185, 87, 41, 0.08)'
+                        : 'transparent',
+                    }}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-extrabold truncate">
+                        {localUser.name}
+                      </p>
+                      <p
+                        className="text-[11px] tabular-nums"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        الإجمالي {formatNumber(localUser.totalCount)} · اليوم{' '}
+                        {formatNumber(userToday)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSwitchLocalUser(localUser.id);
+                          showToast(`المسبّح النشط الآن: ${localUser.name}`, 'info');
+                        }}
+                        className="min-h-[36px] px-3 rounded-lg border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        style={
+                          isSelected
+                            ? {
+                                backgroundColor: theme.buttonBg,
+                                borderColor: theme.buttonBg,
+                                color: theme.buttonText,
+                              }
+                            : {
+                                borderColor: theme.border,
+                                color: theme.text,
+                              }
+                        }
+                      >
+                        {isSelected && <Check size={13} strokeWidth={2.8} />}
+                        <span>{isSelected ? 'نشط' : 'تبديل'}</span>
+                      </button>
+
+                      {localUsers.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveLocalUser(localUser.id)}
+                          className="min-h-[36px] min-w-[36px] rounded-lg border flex items-center justify-center text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          style={{ borderColor: theme.border }}
+                          aria-label={`حذف ${localUser.name}`}
+                          title="حذف المستخدم"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
           {!authReady ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3">
               <Loader2 size={26} className="animate-spin" style={{ color: theme.accent }} />
@@ -481,7 +739,7 @@ export function TasbihLeaderboardModal({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                     <button
                       type="button"
                       onClick={() => void handleSyncClick()}
@@ -492,6 +750,18 @@ export function TasbihLeaderboardModal({
                     >
                       <RefreshCw size={14} className={isSyncing ? 'animate-spin' : undefined} />
                       <span>مزامنة</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void onSwitchGoogleAccount()}
+                      disabled={isSigningIn}
+                      className="min-h-[40px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
+                      style={{ borderColor: theme.border, color: theme.accent }}
+                      title="إضافة أو تبديل حساب Google"
+                    >
+                      <UserPlus size={14} />
+                      <span>تبديل الحساب</span>
                     </button>
 
                     {myEntry && (

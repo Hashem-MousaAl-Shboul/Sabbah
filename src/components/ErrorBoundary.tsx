@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { recordError } from '@/utils/observability';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -17,7 +18,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return { hasError: true };
   }
 
-  componentDidCatch(error: unknown) {
+  componentDidCatch(error: unknown, info: React.ErrorInfo) {
+    recordError('ui', 'error_boundary_caught', error, {
+      componentStackLength: info.componentStack?.length ?? 0,
+    });
     if (import.meta.env.DEV) {
       console.error('App ErrorBoundary caught error:', error);
     }

@@ -10,9 +10,22 @@ import React, {
 import { DEFAULT_DHIKR_LIST } from '@/constants/dhikr';
 import { Dhikr } from '@/types';
 import { storage } from '@/utils/storage';
-import { soundService } from '@/utils/soundService';
+import {
+  DEFAULT_TAP_SOUND_ID,
+  soundService,
+  type TasbihSoundId,
+} from '@/utils/soundService';
 import { hapticService, type HapticIntensity } from '@/utils/hapticService';
 import { getLocalDateKey } from '@/utils/notificationService';
+import {
+  captureRollbackSnapshot,
+  listRollbackSnapshots,
+  loadJsonWithRollback,
+  popLatestRollbackSnapshot,
+  sanitizeDailyStats,
+  sanitizeDhikrList,
+  sanitizeSettingsPartial,
+} from '@/utils/rollback';
 import type { BackgroundThemeKey } from '@/theme/ThemeProvider';
 
 export interface DailyStats {
@@ -28,6 +41,7 @@ export interface AppSettings {
   customBackgroundUri?: string;
   language: string;
   sound: boolean;
+  tapSoundId: TasbihSoundId;
   vibration: boolean;
   vibrationIntensity: HapticIntensity;
   hapticPerCountEnabled: boolean;
@@ -53,6 +67,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   customBackgroundUri: undefined,
   language: 'ar',
   sound: true,
+  tapSoundId: DEFAULT_TAP_SOUND_ID,
   vibration: true,
   vibrationIntensity: 'medium',
   hapticPerCountEnabled: true,
@@ -100,18 +115,24 @@ interface TasbihContextValue {
   settings: AppSettings;
   stats: DailyStats[];
   isLoaded: boolean;
+  hasRollbackSnapshot: boolean;
   incrementDhikr: () => { completed: boolean; newCount: number };
   decrementDhikr: () => void;
   resetCurrentDhikr: () => void;
   resetAllCounters: () => void;
   setActiveDhikr: (index: number) => void;
   addCustomDhikr: (dhikr: Omit<Dhikr, 'id' | 'count'>) => void;
+  saveDhikrPreset: (
+    dhikr: Omit<Dhikr, 'id' | 'count'>,
+    activate?: boolean
+  ) => { dhikr: Dhikr; index: number; alreadyExists: boolean };
   deleteCustomDhikr: (id: string) => void;
   updateDhikrTarget: (id: string, targetCount: number, resetCount?: boolean) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   resetSettings: () => void;
   resetAllStats: () => void;
   resetAllData: () => void;
+  rollbackLastSnapshot: () => boolean;
   importBackupData: (data: {
     settings?: Partial<AppSettings>;
     dhikrList?: Dhikr[];
@@ -125,8 +146,14 @@ interface TasbihContextValue {
 const TasbihContext = createContext<TasbihContextValue | null>(null);
 
 export function TasbihProvider({ children }: { children: React.ReactNode }) {
-  const [dhikrList, setDhikrList] = useState<Dhikr[]>(() =>
-    loadJson<Dhikr[]>(KEYS.DHIKR_LIST, DEFAULT_DHIKR_LIST)
+  const [dhikrList, setDhikrList] = useState<Dhikr[]>(
+    () =>
+      loadJsonWithRollback(
+        KEYS.DHIKR_LIST,
+        sanitizeDhikrList,
+        (snap) => snap.dhikrList,
+        DEFAULT_DHIKR_LIST
+      ).value
   );
   const [activeDhikrIndex, setActiveDhikrIndex] = useState<number>(() => {
     const idx = loadJson<number>(KEYS.ACTIVE_INDEX, 0);
@@ -134,16 +161,29 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
   });
   const [settings, setSettings] = useState<AppSettings>(() => ({
     ...DEFAULT_SETTINGS,
-    ...loadJson<Partial<AppSettings>>(KEYS.SETTINGS, {}),
+    ...sanitizeSettingsPartial(loadJson<Partial<AppSettings>>(KEYS.SETTINGS, {})),
   }));
-  const [stats, setStats] = useState<DailyStats[]>(() =>
-    loadJson<DailyStats[]>(KEYS.STATS, [])
+  const [stats, setStats] = useState<DailyStats[]>(
+    () =>
+      loadJsonWithRollback(
+        KEYS.STATS,
+        sanitizeDailyStats,
+        (snap) => snap.stats,
+        []
+      ).value
+  );
+  const [hasRollbackSnapshot, setHasRollbackSnapshot] = useState<boolean>(
+    () => listRollbackSnapshots().length > 0
   );
 
   const dhikrListRef = useRef(dhikrList);
   dhikrListRef.current = dhikrList;
   const statsRef = useRef(stats);
   statsRef.current = stats;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const activeIndexRef = useRef(activeDhikrIndex);
+  activeIndexRef.current = activeDhikrIndex;
 
   useEffect(() => {
     soundService.initialize();
@@ -164,6 +204,7 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     storage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
+    soundService.setTapSound(settings.tapSoundId || DEFAULT_TAP_SOUND_ID);
     hapticService.setIntensity(settings.vibrationIntensity || 'medium');
     if (!settings.vibration) {
       hapticService.cancel();
@@ -333,8 +374,68 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
     [settings.vibration]
   );
 
+  const saveDhikrPreset = useCallback(
+    (
+      dhikr: Omit<Dhikr, 'id' | 'count'>,
+      activate = false
+    ): { dhikr: Dhikr; index: number; alreadyExists: boolean } => {
+      const normalizedText = dhikr.arabicText.trim();
+      const safeTarget = Math.max(1, Math.min(100000, Math.round(dhikr.targetCount || 33)));
+      const currentList = dhikrListRef.current;
+
+      const existingIdx = currentList.findIndex(
+        (item) =>
+          item.arabicText.trim() === normalizedText &&
+          item.targetCount === safeTarget
+      );
+
+      if (existingIdx !== -1) {
+        if (activate) {
+          if (settings.vibration) {
+            hapticService.trigger('select');
+          }
+          setActiveDhikrIndex(existingIdx);
+        }
+        return {
+          dhikr: currentList[existingIdx],
+          index: existingIdx,
+          alreadyExists: true,
+        };
+      }
+
+      if (settings.vibration) {
+        hapticService.trigger(activate ? 'complete' : 'select');
+      }
+
+      const created: Dhikr = {
+        ...dhikr,
+        arabicText: normalizedText,
+        targetCount: safeTarget,
+        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        count: 0,
+      };
+
+      const nextIndex = currentList.length;
+      setDhikrList((prev) => [...prev, created]);
+      if (activate) {
+        setActiveDhikrIndex(nextIndex);
+      }
+
+      return { dhikr: created, index: nextIndex, alreadyExists: false };
+    },
+    [settings.vibration]
+  );
+
   const deleteCustomDhikr = useCallback(
     (id: string) => {
+      captureRollbackSnapshot({
+        reason: 'pre_delete_dhikr',
+        dhikrList: dhikrListRef.current,
+        activeDhikrIndex: activeIndexRef.current,
+        settings: settingsRef.current,
+        stats: statsRef.current,
+      });
+      setHasRollbackSnapshot(true);
       if (settings.vibration) {
         hapticService.trigger('undo');
       }
@@ -370,10 +471,18 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateSettings = useCallback((partial: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...partial }));
+    setSettings((prev) => ({ ...prev, ...sanitizeSettingsPartial(partial) }));
   }, []);
 
   const resetSettings = useCallback(() => {
+    captureRollbackSnapshot({
+      reason: 'pre_reset_settings',
+      dhikrList: dhikrListRef.current,
+      activeDhikrIndex: activeIndexRef.current,
+      settings: settingsRef.current,
+      stats: statsRef.current,
+    });
+    setHasRollbackSnapshot(true);
     setSettings(DEFAULT_SETTINGS);
   }, []);
 
@@ -382,6 +491,14 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetAllData = useCallback(() => {
+    captureRollbackSnapshot({
+      reason: 'pre_reset_all',
+      dhikrList: dhikrListRef.current,
+      activeDhikrIndex: activeIndexRef.current,
+      settings: settingsRef.current,
+      stats: statsRef.current,
+    });
+    setHasRollbackSnapshot(true);
     setDhikrList(DEFAULT_DHIKR_LIST);
     setActiveDhikrIndex(0);
     setSettings(DEFAULT_SETTINGS);
@@ -392,35 +509,50 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
     storage.removeItem(KEYS.STATS);
   }, []);
 
+  const rollbackLastSnapshot = useCallback((): boolean => {
+    const snapshot = popLatestRollbackSnapshot();
+    setHasRollbackSnapshot(listRollbackSnapshots().length > 0);
+    if (!snapshot) return false;
+
+    setDhikrList(snapshot.dhikrList);
+    setActiveDhikrIndex(snapshot.activeDhikrIndex);
+    setSettings((prev) => ({
+      ...prev,
+      ...sanitizeSettingsPartial(snapshot.settings),
+    }));
+    setStats(snapshot.stats);
+    return true;
+  }, []);
+
   const importBackupData = useCallback(
     (data: {
       settings?: Partial<AppSettings>;
       dhikrList?: Dhikr[];
       stats?: DailyStats[];
     }) => {
-      if (Array.isArray(data.dhikrList) && data.dhikrList.length > 0) {
-        const sanitized = data.dhikrList.filter(
-          (item) =>
-            item &&
-            typeof item.id === 'string' &&
-            typeof item.arabicText === 'string' &&
-            typeof item.targetCount === 'number'
-        );
-        if (sanitized.length > 0) {
-          setDhikrList(sanitized);
-          setActiveDhikrIndex(0);
-        }
+      captureRollbackSnapshot({
+        reason: 'pre_import',
+        dhikrList: dhikrListRef.current,
+        activeDhikrIndex: activeIndexRef.current,
+        settings: settingsRef.current,
+        stats: statsRef.current,
+      });
+      setHasRollbackSnapshot(true);
+
+      const sanitizedList = sanitizeDhikrList(data.dhikrList);
+      if (sanitizedList) {
+        setDhikrList(sanitizedList);
+        setActiveDhikrIndex(0);
       }
       if (data.settings && typeof data.settings === 'object') {
+        const cleanSettings = sanitizeSettingsPartial(data.settings);
         setSettings((prev) => ({
           ...prev,
-          ...data.settings,
+          ...cleanSettings,
         }));
       }
-      if (Array.isArray(data.stats)) {
-        const validStats = data.stats.filter(
-          (s) => s && typeof s.date === 'string' && typeof s.count === 'number'
-        );
+      const validStats = sanitizeDailyStats(data.stats);
+      if (validStats) {
         setStats(validStats);
       }
     },
@@ -477,18 +609,21 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
       settings,
       stats,
       isLoaded: true,
+      hasRollbackSnapshot,
       incrementDhikr,
       decrementDhikr,
       resetCurrentDhikr,
       resetAllCounters,
       setActiveDhikr,
       addCustomDhikr,
+      saveDhikrPreset,
       deleteCustomDhikr,
       updateDhikrTarget,
       updateSettings,
       resetSettings,
       resetAllStats,
       resetAllData,
+      rollbackLastSnapshot,
       importBackupData,
       getTodayStats,
       getTotalCount,
@@ -500,18 +635,21 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
       activeDhikr,
       settings,
       stats,
+      hasRollbackSnapshot,
       incrementDhikr,
       decrementDhikr,
       resetCurrentDhikr,
       resetAllCounters,
       setActiveDhikr,
       addCustomDhikr,
+      saveDhikrPreset,
       deleteCustomDhikr,
       updateDhikrTarget,
       updateSettings,
       resetSettings,
       resetAllStats,
       resetAllData,
+      rollbackLastSnapshot,
       importBackupData,
       getTodayStats,
       getTotalCount,

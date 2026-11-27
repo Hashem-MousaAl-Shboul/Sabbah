@@ -18,6 +18,7 @@ import {
   googleProvider,
   handleFirestoreError,
   OperationType,
+  reportFirestoreError,
 } from '@/lib/firebase';
 import type { DailyStats } from '@/hooks/useTasbihStore';
 
@@ -120,7 +121,7 @@ export function useFirestoreDailyStats({
       (err) => {
         setIsLoading(false);
         setErrorMessage('تعذر تحميل بيانات الأيام من Firestore');
-        handleFirestoreError(err, OperationType.LIST, COLLECTION_PATH);
+        reportFirestoreError(err, OperationType.LIST, COLLECTION_PATH);
       }
     );
 
@@ -129,7 +130,7 @@ export function useFirestoreDailyStats({
 
   const syncStatsToFirestore = useCallback(async (statsToSync?: DailyStats[]) => {
     const currentUser = auth.currentUser;
-    if (!currentUser) return;
+    if (!currentUser || !currentUser.emailVerified) return;
 
     const source = (statsToSync ?? localStatsRef.current).filter((s) =>
       isValidStatDate(s.date)
@@ -191,7 +192,7 @@ export function useFirestoreDailyStats({
 
   // Automatically sync local daily stats into Firestore once initial snapshot is loaded
   useEffect(() => {
-    if (!autoSync || !authReady || !user || !hasSnapshotLoaded) return;
+    if (!autoSync || !authReady || !user || !user.emailVerified || !hasSnapshotLoaded) return;
 
     const needsSync = localStats.some((item) => {
       if (!isValidStatDate(item.date)) return false;
@@ -215,7 +216,7 @@ export function useFirestoreDailyStats({
 
   const clearRemoteDailyStats = useCallback(async () => {
     const currentUser = auth.currentUser;
-    if (!currentUser) return;
+    if (!currentUser || !currentUser.emailVerified) return;
 
     const datesToDelete = Array.from(remoteMapRef.current.keys());
     if (datesToDelete.length === 0) return;

@@ -1,11 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { getQuranRecitationUrl, type ReciterId } from '@/utils/ttsService';
+import { getAyahRecitationUrl, type ReciterId } from '@/utils/ttsService';
+import { getSurahByNumber } from '@/utils/quranData';
 import { audioCoordinator } from '@/utils/audioCoordinator';
 
-export type RepeatMode = 'none' | 'surah';
+export type RepeatMode = 'none' | 'surah' | 'ayah';
 
 export interface QuranAudioState {
   currentSurah: number | null;
+  currentAyah: number | null;
+  totalAyahs: number;
   isPlaying: boolean;
   isLoading: boolean;
   position: number;
@@ -15,7 +18,10 @@ export interface QuranAudioState {
 }
 
 interface QuranAudioContextValue extends QuranAudioState {
-  playSurah: (surahNumber: number, reciter: ReciterId) => void;
+  playSurah: (surahNumber: number, reciter: ReciterId, startAyah?: number) => void;
+  playAyah: (surahNumber: number, ayahNumber: number, reciter: ReciterId) => void;
+  nextAyah: () => void;
+  prevAyah: () => void;
   pause: () => void;
   resume: () => void;
   togglePlayPause: () => void;
@@ -31,11 +37,25 @@ const QuranAudioContext = createContext<QuranAudioContextValue | null>(null);
 
 export function QuranAudioProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const timeoutRef = useRef<number | null>(null);
   const repeatModeRef = useRef<RepeatMode>('none');
+  const sessionRef = useRef<{
+    surahNumber: number | null;
+    ayahNumber: number | null;
+    totalAyahs: number;
+    reciter: ReciterId;
+  }>({
+    surahNumber: null,
+    ayahNumber: null,
+    totalAyahs: 0,
+    reciter: 'alafasy',
+  });
 
   const [state, setState] = useState<QuranAudioState>({
     currentSurah: null,
+    currentAyah: null,
+    totalAyahs: 0,
     isPlaying: false,
     isLoading: false,
     position: 0,
@@ -55,8 +75,20 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const clearPreload = useCallback(() => {
+    if (preloadAudioRef.current) {
+      try {
+        preloadAudioRef.current.src = '';
+      } catch {
+        // Ignore cleanup errors
+      }
+      preloadAudioRef.current = null;
+    }
+  }, []);
+
   const destroyAudio = useCallback(() => {
     clearLoadTimeout();
+    clearPreload();
     if (audioRef.current) {
       try {
         audioRef.current.pause();
@@ -66,7 +98,7 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       }
       audioRef.current = null;
     }
-  }, [clearLoadTimeout]);
+  }, [clearLoadTimeout, clearPreload]);
 
   useEffect(() => {
     const unsub = audioCoordinator.register('quran', () => {
@@ -80,9 +112,13 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
     };
   }, [destroyAudio]);
 
-  const playSurah = useCallback(
-    (surahNumber: number, reciter: ReciterId) => {
-      const url = getQuranRecitationUrl(surahNumber, reciter);
+  const startAyahStream = useCallback(
+    (surahNumber: number, ayahNumber: number, reciter: ReciterId) => {
+      const meta = getSurahByNumber(surahNumber);
+      const totalAyahs = meta?.numberOfAyahs ?? 1;
+      const clampedAyah = Math.max(1, Math.min(totalAyahs, Math.floor(ayahNumber)));
+      const url = getAyahRecitationUrl(surahNumber, clampedAyah, reciter);
+
       if (!url) {
         setState((prev) => ({
           ...prev,
@@ -96,9 +132,18 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       audioCoordinator.claimFocus('quran');
       destroyAudio();
 
+      sessionRef.current = {
+        surahNumber,
+        ayahNumber: clampedAyah,
+        totalAyahs,
+        reciter,
+      };
+
       setState((prev) => ({
         ...prev,
         currentSurah: surahNumber,
+        currentAyah: clampedAyah,
+        totalAyahs,
         isLoading: true,
         isPlaying: false,
         position: 0,
@@ -107,8 +152,18 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       }));
 
       const audio = new Audio(url);
-      audio.preload = 'metadata';
+      audio.preload = 'auto';
       audioRef.current = audio;
+
+      // Preload the next ayah for seamless continuous tracking
+      if (clampedAyah < totalAyahs) {
+        const nextUrl = getAyahRecitationUrl(surahNumber, clampedAyah + 1, reciter);
+        if (nextUrl) {
+          const preloader = new Audio(nextUrl);
+          preloader.preload = 'auto';
+          preloadAudioRef.current = preloader;
+        }
+      }
 
       timeoutRef.current = window.setTimeout(() => {
         if (audioRef.current === audio && audio.readyState < 2) {
@@ -163,16 +218,28 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
 
       audio.addEventListener('ended', () => {
         if (audioRef.current !== audio) return;
-        if (repeatModeRef.current === 'surah') {
+
+        if (repeatModeRef.current === 'ayah') {
           audio.currentTime = 0;
           void audio.play().catch(() => {});
-        } else {
-          setState((prev) => ({
-            ...prev,
-            isPlaying: false,
-            position: 0,
-          }));
+          return;
         }
+
+        if (clampedAyah < totalAyahs) {
+          startAyahStream(surahNumber, clampedAyah + 1, reciter);
+          return;
+        }
+
+        if (repeatModeRef.current === 'surah') {
+          startAyahStream(surahNumber, 1, reciter);
+          return;
+        }
+
+        setState((prev) => ({
+          ...prev,
+          isPlaying: false,
+          position: 0,
+        }));
       });
 
       audio.addEventListener('error', () => {
@@ -199,6 +266,38 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
     },
     [clearLoadTimeout, destroyAudio]
   );
+
+  const playSurah = useCallback(
+    (surahNumber: number, reciter: ReciterId, startAyah = 1) => {
+      startAyahStream(surahNumber, startAyah, reciter);
+    },
+    [startAyahStream]
+  );
+
+  const playAyah = useCallback(
+    (surahNumber: number, ayahNumber: number, reciter: ReciterId) => {
+      startAyahStream(surahNumber, ayahNumber, reciter);
+    },
+    [startAyahStream]
+  );
+
+  const nextAyah = useCallback(() => {
+    const { surahNumber, ayahNumber, totalAyahs, reciter } = sessionRef.current;
+    if (!surahNumber || !ayahNumber) return;
+    if (ayahNumber < totalAyahs) {
+      startAyahStream(surahNumber, ayahNumber + 1, reciter);
+    }
+  }, [startAyahStream]);
+
+  const prevAyah = useCallback(() => {
+    const { surahNumber, ayahNumber, reciter } = sessionRef.current;
+    if (!surahNumber || !ayahNumber) return;
+    if (ayahNumber > 1) {
+      startAyahStream(surahNumber, ayahNumber - 1, reciter);
+    } else if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+    }
+  }, [startAyahStream]);
 
   const pause = useCallback(() => {
     if (audioRef.current) {
@@ -227,9 +326,17 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
 
   const stop = useCallback(() => {
     destroyAudio();
+    sessionRef.current = {
+      surahNumber: null,
+      ayahNumber: null,
+      totalAyahs: 0,
+      reciter: sessionRef.current.reciter,
+    };
     setState((prev) => ({
       ...prev,
       currentSurah: null,
+      currentAyah: null,
+      totalAyahs: 0,
       isPlaying: false,
       isLoading: false,
       position: 0,
@@ -248,7 +355,12 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
   const toggleRepeatMode = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      repeatMode: prev.repeatMode === 'none' ? 'surah' : 'none',
+      repeatMode:
+        prev.repeatMode === 'none'
+          ? 'surah'
+          : prev.repeatMode === 'surah'
+            ? 'ayah'
+            : 'none',
     }));
   }, []);
 
@@ -261,6 +373,9 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       value={{
         ...state,
         playSurah,
+        playAyah,
+        nextAyah,
+        prevAyah,
         pause,
         resume,
         togglePlayPause,

@@ -1,0 +1,60 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  review_and_lint:
+    name: Review & Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: ESLint & Security Rules lint
+        run: npm run lint
+
+  tests:
+    name: Automated Test Suite
+    runs-on: ubuntu-latest
+    needs: review_and_lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Run unit & invariant tests
+        run: npm run test
+
+  build_and_package:
+    name: Production Build & Rollback Artifact
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build production bundle
+        run: npm run build
+      - name: Upload immutable build artifact for release or rollback
+        uses: actions/upload-artifact@v4
+        with:
+          name: sabbah-dist-${{ github.sha }}
+          path: dist/
+          retention-days: 30

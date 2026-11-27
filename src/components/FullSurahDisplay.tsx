@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Bookmark, Check, Copy } from 'lucide-react';
+import { Bookmark, Check, Copy, Play, Volume2 } from 'lucide-react';
 import { IslamicStarEmblem } from '@/components/IslamicStarEmblem';
 import { cleanSurahName, toArabicDigits, type Verse } from '@/utils/quranApi';
 import { getSurahByNumber, getSurahTypeLabel } from '@/utils/quranData';
@@ -12,11 +12,15 @@ interface FullSurahDisplayProps {
   fontSize?: number;
   selectedAyah?: number;
   selectedSurah?: number;
+  activeAudioSurah?: number | null;
+  activeAudioAyah?: number | null;
+  isAudioPlaying?: boolean;
   displayMode?: ReaderDisplayMode;
   tafsirMap?: Record<string, string>;
   tafsirLoading?: boolean;
   isBookmarked?: (surahNum: number, ayahNum: number) => boolean;
   onSelectAyah?: (ayahNumber: number, surahNum: number) => void;
+  onPlayFromAyah?: (ayahNumber: number, surahNum: number) => void;
   onToggleBookmark?: (verse: Verse) => void;
   onCopyVerse?: (verse: Verse) => void;
   copiedAyahKey?: string | null;
@@ -34,11 +38,15 @@ export function FullSurahDisplay({
   fontSize = 24,
   selectedAyah,
   selectedSurah,
+  activeAudioSurah,
+  activeAudioAyah,
+  isAudioPlaying = false,
   displayMode = 'mushaf',
   tafsirMap,
   tafsirLoading = false,
   isBookmarked,
   onSelectAyah,
+  onPlayFromAyah,
   onToggleBookmark,
   onCopyVerse,
   copiedAyahKey,
@@ -100,6 +108,11 @@ export function FullSurahDisplay({
     : theme.mode === 'dark'
       ? 'rgba(212, 168, 83, 0.18)'
       : '#DCEBE4';
+  const activeRecitedBg = theme.isGolden
+    ? 'rgba(255, 209, 102, 0.28)'
+    : theme.mode === 'dark'
+      ? 'rgba(212, 168, 83, 0.26)'
+      : 'rgba(62, 107, 84, 0.16)';
   const bannerBg = theme.isGolden
     ? 'rgba(245, 196, 81, 0.09)'
     : theme.mode === 'dark'
@@ -210,6 +223,9 @@ export function FullSurahDisplay({
                   const isSelected =
                     selectedAyah === verse.numberInSurah &&
                     (selectedSurah === undefined || selectedSurah === vSurah);
+                  const isActiveRecited =
+                    activeAudioSurah === vSurah &&
+                    activeAudioAyah === verse.numberInSurah;
                   const bookmarked =
                     isBookmarked?.(vSurah, verse.numberInSurah) ?? false;
 
@@ -226,13 +242,18 @@ export function FullSurahDisplay({
                           onSelectAyah?.(verse.numberInSurah, vSurah);
                         }
                       }}
-                      className="inline transition-colors rounded-lg px-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="inline transition-all duration-300 rounded-lg px-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                       style={{
-                        backgroundColor: isSelected
-                          ? selectedBg
-                          : bookmarked
-                            ? 'rgba(212, 168, 83, 0.12)'
-                            : 'transparent',
+                        backgroundColor: isActiveRecited
+                          ? activeRecitedBg
+                          : isSelected
+                            ? selectedBg
+                            : bookmarked
+                              ? 'rgba(212, 168, 83, 0.12)'
+                              : 'transparent',
+                        boxShadow: isActiveRecited
+                          ? `inset 0 -2px 0 ${markerCol}`
+                          : undefined,
                       }}
                     >
                       {verse.arabicText}
@@ -246,6 +267,15 @@ export function FullSurahDisplay({
                         }}
                       >
                         ﴿{toArabicDigits(verse.numberInSurah)}﴾
+                        {isActiveRecited && (
+                          <span
+                            className={`inline-block w-2 h-2 rounded-full mr-1 align-middle ${
+                              isAudioPlaying ? 'animate-pulse' : ''
+                            }`}
+                            style={{ backgroundColor: markerCol }}
+                            aria-label="الآية قيد التلاوة"
+                          />
+                        )}
                         {bookmarked && (
                           <Bookmark
                             size={12}
@@ -267,6 +297,9 @@ export function FullSurahDisplay({
                   const isSelected =
                     selectedAyah === verse.numberInSurah &&
                     (selectedSurah === undefined || selectedSurah === vSurah);
+                  const isActiveRecited =
+                    activeAudioSurah === vSurah &&
+                    activeAudioAyah === verse.numberInSurah;
                   const bookmarked =
                     isBookmarked?.(vSurah, verse.numberInSurah) ?? false;
                   const tafsirText = tafsirMap?.[verseKey];
@@ -277,21 +310,66 @@ export function FullSurahDisplay({
                       key={verseKey}
                       data-ayah={verseKey}
                       onClick={() => onSelectAyah?.(verse.numberInSurah, vSurah)}
-                      className="py-5 first:pt-2 last:pb-2 transition-colors rounded-xl px-2 cursor-pointer"
+                      className="py-5 first:pt-2 last:pb-2 transition-all duration-300 rounded-xl px-2.5 cursor-pointer"
                       style={{
-                        borderColor: dividerCol,
-                        backgroundColor: isSelected ? selectedBg : 'transparent',
+                        borderColor: isActiveRecited ? markerCol : dividerCol,
+                        backgroundColor: isActiveRecited
+                          ? activeRecitedBg
+                          : isSelected
+                            ? selectedBg
+                            : 'transparent',
+                        boxShadow: isActiveRecited
+                          ? `inset 0 0 0 1px ${markerCol}`
+                          : undefined,
                       }}
                     >
                       <div className="flex items-center justify-between gap-2 mb-3">
-                        <span
-                          className="text-xs font-extrabold tabular-nums"
-                          style={{ color: markerCol }}
-                        >
-                          الآية {toArabicDigits(verse.numberInSurah)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="text-xs font-extrabold tabular-nums"
+                            style={{ color: markerCol }}
+                          >
+                            الآية {toArabicDigits(verse.numberInSurah)}
+                          </span>
+                          {isActiveRecited && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold"
+                              style={{
+                                backgroundColor: dividerCol,
+                                color: markerCol,
+                              }}
+                            >
+                              <Volume2
+                                size={12}
+                                strokeWidth={2.3}
+                                className={isAudioPlaying ? 'animate-pulse' : undefined}
+                              />
+                              <span>{isAudioPlaying ? 'يُتلى الآن' : 'متوقف عندها'}</span>
+                            </span>
+                          )}
+                        </div>
 
                         <div className="flex items-center gap-1">
+                          {onPlayFromAyah && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onPlayFromAyah(verse.numberInSurah, vSurah);
+                              }}
+                              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+                              style={{ color: isActiveRecited ? markerCol : mutedCol }}
+                              aria-label="تشغيل من هذه الآية"
+                              title="تشغيل من هذه الآية"
+                            >
+                              <Play
+                                size={16}
+                                strokeWidth={2.2}
+                                fill={isActiveRecited ? markerCol : 'none'}
+                              />
+                            </button>
+                          )}
+
                           {onCopyVerse && (
                             <button
                               type="button"

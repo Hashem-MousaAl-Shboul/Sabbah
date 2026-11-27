@@ -61,9 +61,11 @@ export function SettingsPage({
     settings,
     dhikrList,
     stats,
+    hasRollbackSnapshot,
     updateSettings,
     resetSettings,
     resetAllData,
+    rollbackLastSnapshot,
     importBackupData,
   } = useTasbihStore();
   const { resetAllAdhkarCounts } = useAdhkarCountsStore();
@@ -354,6 +356,30 @@ export function SettingsPage({
       onConfirm: () => {
         resetSettings();
         showToast(t('settingsResetSuccess') || 'تمت استعادة الإعدادات الافتراضية', 'success');
+      },
+    });
+  };
+
+  const handleRollback = () => {
+    showConfirm({
+      title: isArabic ? 'التراجع عن آخر تعديل' : 'Rollback Last Change',
+      message: isArabic
+        ? 'سيتم استعادة آخر نقطة حفظ تلقائية قبل الاستيراد أو إعادة الضبط. هل تريد المتابعة؟'
+        : 'Restore the automatic snapshot saved before your last reset or backup restore?',
+      confirmText: isArabic ? 'استعادة' : 'Rollback',
+      cancelText: t('cancel') || 'إلغاء',
+      onConfirm: () => {
+        const ok = rollbackLastSnapshot();
+        showToast(
+          ok
+            ? isArabic
+              ? 'تم التراجع واستعادة نقطة الحفظ السابقة بنجاح'
+              : 'Rolled back to previous snapshot successfully'
+            : isArabic
+              ? 'لا توجد نقطة حفظ سابقة متاحة'
+              : 'No snapshot available to restore',
+          ok ? 'success' : 'info'
+        );
       },
     });
   };
@@ -1308,6 +1334,27 @@ export function SettingsPage({
               className="hidden"
               aria-hidden="true"
             />
+
+            {hasRollbackSnapshot && (
+              <button
+                type="button"
+                onClick={handleRollback}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                style={{ borderColor: theme.border }}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                    <RotateCcw size={18} />
+                  </div>
+                  <div className="text-start">
+                    <p className="text-sm font-bold" style={{ color: theme.text }}>
+                      {isArabic ? 'التراجع عن آخر تعديل' : 'Undo Last Change (Rollback)'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronIcon size={18} color={theme.textSecondary} />
+              </button>
+            )}
 
             <button
               type="button"

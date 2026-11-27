@@ -1,5 +1,228 @@
-import { Dhikr, DhikrCategory } from "@/types";
+import { Dhikr, DhikrCategory, type HexColor } from "@/types";
 import { DefaultDhikrColors } from "./colors";
+
+export type DhikrLibraryCategoryId =
+  | "all"
+  | "tasbih"
+  | "istighfar"
+  | "tahlil"
+  | "salawat"
+  | "dua";
+
+export interface DhikrLibraryCategory {
+  id: DhikrLibraryCategoryId;
+  nameEn: string;
+  nameAr: string;
+}
+
+export interface DhikrPresetItem {
+  id: string;
+  arabicText: string;
+  transliteration: string;
+  translation: string;
+  category: Exclude<DhikrLibraryCategoryId, "all">;
+  categoryLabelAr: string;
+  categoryLabelEn: string;
+  targetCount: number;
+  targetOptions: number[];
+  referenceAr: string;
+  referenceEn: string;
+  color: HexColor;
+}
+
+export const DHIKR_LIBRARY_CATEGORIES: readonly DhikrLibraryCategory[] = [
+  { id: "all", nameEn: "All", nameAr: "الكل" },
+  { id: "tasbih", nameEn: "Tasbih & Praise", nameAr: "التسبيح والتحميد" },
+  { id: "istighfar", nameEn: "Istighfar", nameAr: "الاستغفار" },
+  { id: "tahlil", nameEn: "Tahlil & Tawhid", nameAr: "التهليل والتوحيد" },
+  { id: "salawat", nameEn: "Salawat", nameAr: "الصلاة على النبي" },
+  { id: "dua", nameEn: "Sunnah Duas", nameAr: "أدعية مأثورة" },
+];
+
+export const COMMON_DHIKR_PRESETS: readonly DhikrPresetItem[] = [
+  {
+    id: "preset-subhanallah",
+    arabicText: "سبحان الله",
+    transliteration: "SubhanAllah",
+    translation: "Glory be to Allah",
+    category: "tasbih",
+    categoryLabelAr: "التسبيح والتحميد",
+    categoryLabelEn: "Tasbih",
+    targetCount: 33,
+    targetOptions: [33, 99, 100],
+    referenceAr: "أذكار بعد الصلاة",
+    referenceEn: "After-prayer Tasbih",
+    color: "#2D8B6F",
+  },
+  {
+    id: "preset-alhamdulillah",
+    arabicText: "الحمد لله",
+    transliteration: "Alhamdulillah",
+    translation: "All praise is due to Allah",
+    category: "tasbih",
+    categoryLabelAr: "التسبيح والتحميد",
+    categoryLabelEn: "Tahmid",
+    targetCount: 33,
+    targetOptions: [33, 99, 100],
+    referenceAr: "تملأ الميزان",
+    referenceEn: "Fills the scale of good deeds",
+    color: "#3777A8",
+  },
+  {
+    id: "preset-allahu-akbar",
+    arabicText: "الله أكبر",
+    transliteration: "Allahu Akbar",
+    translation: "Allah is the Greatest",
+    category: "tasbih",
+    categoryLabelAr: "التسبيح والتحميد",
+    categoryLabelEn: "Takbir",
+    targetCount: 33,
+    targetOptions: [33, 34, 100],
+    referenceAr: "أذكار بعد الصلاة",
+    referenceEn: "After-prayer Takbir",
+    color: "#7656A8",
+  },
+  {
+    id: "preset-astaghfirullah",
+    arabicText: "أستغفر الله",
+    transliteration: "Astaghfirullah",
+    translation: "I seek forgiveness from Allah",
+    category: "istighfar",
+    categoryLabelAr: "الاستغفار",
+    categoryLabelEn: "Istighfar",
+    targetCount: 100,
+    targetOptions: [33, 70, 100],
+    referenceAr: "ورد الاستغفار اليومي",
+    referenceEn: "Daily seeking of forgiveness",
+    color: "#B27B25",
+  },
+  {
+    id: "preset-la-ilaha-illallah",
+    arabicText: "لا إله إلا الله",
+    transliteration: "La ilaha illallah",
+    translation: "There is no deity worthy of worship except Allah",
+    category: "tahlil",
+    categoryLabelAr: "التهليل والتوحيد",
+    categoryLabelEn: "Tahlil",
+    targetCount: 100,
+    targetOptions: [33, 99, 100],
+    referenceAr: "أفضل الذكر",
+    referenceEn: "The best form of remembrance",
+    color: "#238A86",
+  },
+  {
+    id: "preset-subhanallahi-wabihamdihi",
+    arabicText: "سبحان الله وبحمده",
+    transliteration: "SubhanAllahi wa bihamdihi",
+    translation: "Glory and praise be to Allah",
+    category: "tasbih",
+    categoryLabelAr: "التسبيح والتحميد",
+    categoryLabelEn: "Tasbih",
+    targetCount: 100,
+    targetOptions: [33, 100, 300],
+    referenceAr: "حُطّت خطاياه وإن كانت مثل زبد البحر",
+    referenceEn: "100x daily forgives sins like sea foam",
+    color: "#2D8B6F",
+  },
+  {
+    id: "preset-subhanallahi-alazim",
+    arabicText: "سبحان الله وبحمده، سبحان الله العظيم",
+    transliteration: "SubhanAllahi wa bihamdihi, SubhanAllahil Adheem",
+    translation: "Glory and praise be to Allah; Glory be to Allah the Supreme",
+    category: "tasbih",
+    categoryLabelAr: "التسبيح والتحميد",
+    categoryLabelEn: "Tasbih",
+    targetCount: 33,
+    targetOptions: [33, 99, 100],
+    referenceAr: "كلمتان خفيفتان على اللسان ثقيلتان في الميزان",
+    referenceEn: "Light on the tongue, heavy on the scale",
+    color: "#D4A853",
+  },
+  {
+    id: "preset-hawqala",
+    arabicText: "لا حول ولا قوة إلا بالله",
+    transliteration: "La hawla wa la quwwata illa billah",
+    translation: "There is no might nor power except through Allah",
+    category: "dua",
+    categoryLabelAr: "أدعية مأثورة",
+    categoryLabelEn: "Sunnah Dua",
+    targetCount: 33,
+    targetOptions: [33, 99, 100],
+    referenceAr: "كنز من كنوز الجنة",
+    referenceEn: "A treasure from the treasures of Paradise",
+    color: "#3777A8",
+  },
+  {
+    id: "preset-salawat",
+    arabicText: "اللهم صلِّ وسلم على نبينا محمد",
+    transliteration: "Allahumma salli wa sallim 'ala Nabiyyina Muhammad",
+    translation: "O Allah, send peace and blessings upon our Prophet Muhammad",
+    category: "salawat",
+    categoryLabelAr: "الصلاة على النبي",
+    categoryLabelEn: "Salawat",
+    targetCount: 100,
+    targetOptions: [10, 33, 100],
+    referenceAr: "من صلى عليّ صلاة صلى الله عليه بها عشراً",
+    referenceEn: "Tenfold blessings for every Salawat",
+    color: "#B85D78",
+  },
+  {
+    id: "preset-tahlil-kamil",
+    arabicText: "لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير",
+    transliteration: "La ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamd",
+    translation: "None has the right to be worshipped but Allah alone, His is the dominion and praise",
+    category: "tahlil",
+    categoryLabelAr: "التهليل والتوحيد",
+    categoryLabelEn: "Tahlil",
+    targetCount: 100,
+    targetOptions: [10, 33, 100],
+    referenceAr: "عدل عشر رقاب في اليوم",
+    referenceEn: "100x daily brings immense protection & reward",
+    color: "#238A86",
+  },
+  {
+    id: "preset-istighfar-kabir",
+    arabicText: "أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه",
+    transliteration: "Astaghfirullahal Adheem alladhi la ilaha illa Huwal-Hayyul-Qayyum wa atubu ilayh",
+    translation: "I seek forgiveness from Allah the Almighty, the Ever-Living, and repent to Him",
+    category: "istighfar",
+    categoryLabelAr: "الاستغفار",
+    categoryLabelEn: "Istighfar",
+    targetCount: 33,
+    targetOptions: [3, 33, 100],
+    referenceAr: "الاستغفار الجامع",
+    referenceEn: "Comprehensive prayer of repentance",
+    color: "#B95729",
+  },
+  {
+    id: "preset-yunus-dua",
+    arabicText: "لا إله إلا أنت سبحانك إني كنت من الظالمين",
+    transliteration: "La ilaha illa Anta subhanaka inni kuntu minaz-zalimin",
+    translation: "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers",
+    category: "dua",
+    categoryLabelAr: "أدعية مأثورة",
+    categoryLabelEn: "Relief Dua",
+    targetCount: 33,
+    targetOptions: [7, 33, 100],
+    referenceAr: "دعاء ذي النون عند الكرب",
+    referenceEn: "Supplication of Prophet Yunus for relief",
+    color: "#7656A8",
+  },
+  {
+    id: "preset-hasbiyallah",
+    arabicText: "حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم",
+    transliteration: "HasbiyAllahu la ilaha illa Huwa 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-Adheem",
+    translation: "Allah is sufficient for me; in Him I put my trust, Lord of the Mighty Throne",
+    category: "dua",
+    categoryLabelAr: "أدعية مأثورة",
+    categoryLabelEn: "Trust in Allah",
+    targetCount: 7,
+    targetOptions: [7, 33, 100],
+    referenceAr: "صباحاً ومساءً سبع مرات",
+    referenceEn: "Recited 7 times morning and evening",
+    color: "#2D8B6F",
+  },
+];
 
 export const DEFAULT_DHIKR_LIST: Dhikr[] = [
   {
@@ -53,6 +276,7 @@ export const DEFAULT_DHIKR_LIST: Dhikr[] = [
     category: "general",
   },
 ];
+
 
 export const DHIKR_CATEGORIES: DhikrCategory[] = [
   {

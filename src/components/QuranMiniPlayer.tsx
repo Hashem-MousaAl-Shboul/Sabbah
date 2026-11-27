@@ -2,6 +2,7 @@ import { BookOpenText, Loader2, Pause, Play, X } from 'lucide-react';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
 import { useReciterStore } from '@/hooks/useReciterStore';
 import { RECITER_NAMES } from '@/utils/ttsService';
+import { toArabicDigits } from '@/utils/quranApi';
 import { getSurahByNumber } from '@/utils/quranData';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -13,6 +14,8 @@ interface QuranMiniPlayerProps {
 export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
   const {
     currentSurah,
+    currentAyah,
+    totalAyahs,
     isPlaying,
     isLoading,
     position,
@@ -27,7 +30,13 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
   if (!currentSurah) return null;
 
   const surah = getSurahByNumber(currentSurah);
-  const progressPct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  const ayahFraction = duration > 0 ? Math.min(1, position / duration) : 0;
+  const progressPct =
+    totalAyahs > 0 && currentAyah
+      ? Math.min(100, ((currentAyah - 1 + ayahFraction) / totalAyahs) * 100)
+      : duration > 0
+        ? Math.min(100, (position / duration) * 100)
+        : 0;
   const isGolden = theme.isGolden;
   const isDark = theme.mode === 'dark';
 
@@ -86,10 +95,13 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
                 {t('surah')} {surah?.name ?? currentSurah}
               </p>
               <p
-                className="text-[11px] truncate"
+                className="text-[11px] truncate tabular-nums"
                 style={{ color: isGolden ? '#F5C451' : isDark ? '#DCEBE4' : '#5D6F66' }}
               >
                 {RECITER_NAMES[selectedReciter]}
+                {currentAyah && totalAyahs > 0
+                  ? ` · الآية ${toArabicDigits(currentAyah)} / ${toArabicDigits(totalAyahs)}`
+                  : ''}
               </p>
             </div>
           </button>
