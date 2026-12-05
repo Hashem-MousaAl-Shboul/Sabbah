@@ -1,27 +1,65 @@
 import { I18n } from 'i18n-js';
 import { ar } from './ar';
 import { en } from './en';
-import { fr } from './fr';
-import { es } from './es';
-import { ur } from './ur';
-import { id } from './id';
-import { tr } from './tr';
-import { ms } from './ms';
-import { bn } from './bn';
 
 export type { TranslationKeys } from './types';
 
 const i18n = new I18n({
   ar,
   en,
-  fr,
-  es,
-  ur,
-  id,
-  tr,
-  ms,
-  bn,
 });
+
+const LOCALE_LOADERS: Record<string, () => Promise<Record<string, unknown>>> = {
+  fr: () => import('./fr').then((m) => ({ fr: m.fr })),
+  es: () => import('./es').then((m) => ({ es: m.es })),
+  ur: () => import('./ur').then((m) => ({ ur: m.ur })),
+  id: () => import('./id').then((m) => ({ id: m.id })),
+  tr: () => import('./tr').then((m) => ({ tr: m.tr })),
+  ms: () => import('./ms').then((m) => ({ ms: m.ms })),
+  bn: () => import('./bn').then((m) => ({ bn: m.bn })),
+};
+
+const loadedLocales = new Set<string>(['ar', 'en']);
+const pendingLoads = new Map<string, Promise<boolean>>();
+
+export function normalizeLanguageCode(locale: string | undefined | null): string {
+  if (!locale || typeof locale !== 'string') return 'ar';
+  if (locale.startsWith('ar')) return 'ar';
+  if (locale.startsWith('ur')) return 'ur';
+  if (locale.startsWith('fr')) return 'fr';
+  if (locale.startsWith('es')) return 'es';
+  if (locale.startsWith('id')) return 'id';
+  if (locale.startsWith('tr')) return 'tr';
+  if (locale.startsWith('ms')) return 'ms';
+  if (locale.startsWith('bn')) return 'bn';
+  return 'en';
+}
+
+export async function ensureLocaleLoaded(locale: string): Promise<boolean> {
+  const code = normalizeLanguageCode(locale);
+  if (loadedLocales.has(code)) return false;
+
+  const existing = pendingLoads.get(code);
+  if (existing) return existing;
+
+  const loader = LOCALE_LOADERS[code];
+  if (!loader) return false;
+
+  const promise = loader()
+    .then((bundle) => {
+      i18n.store(bundle);
+      loadedLocales.add(code);
+      pendingLoads.delete(code);
+      return true;
+    })
+    .catch(() => {
+      pendingLoads.delete(code);
+      return false;
+    });
+
+  pendingLoads.set(code, promise);
+  return promise;
+}
 
 function detectBrowserLocale(): string {
   try {
@@ -46,18 +84,7 @@ export default i18n;
 
 export const getCurrentLanguage = (): string => {
   try {
-    const locale = i18n.locale || 'ar';
-    if (typeof locale !== 'string') return 'ar';
-
-    if (locale.startsWith('ar')) return 'ar';
-    if (locale.startsWith('ur')) return 'ur';
-    if (locale.startsWith('fr')) return 'fr';
-    if (locale.startsWith('es')) return 'es';
-    if (locale.startsWith('id')) return 'id';
-    if (locale.startsWith('tr')) return 'tr';
-    if (locale.startsWith('ms')) return 'ms';
-    if (locale.startsWith('bn')) return 'bn';
-    return 'en';
+    return normalizeLanguageCode(i18n.locale || 'ar');
   } catch {
     return 'ar';
   }

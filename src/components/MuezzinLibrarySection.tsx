@@ -17,7 +17,7 @@ import {
 import { useAdhanStore } from '@/hooks/useAdhanStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import {
   MUEZZIN_OPTIONS,
   formatAudioClock,
@@ -410,16 +410,15 @@ export function MuezzinLibrarySection({
       </div>
 
       {/* Scrollable Muezzin Tracks List */}
-      <div className="max-h-[340px] overflow-y-auto space-y-2 pe-0.5">
+      <div
+        className="max-h-[340px] overflow-y-auto divide-y rounded-xl border pe-0.5"
+        style={{
+          borderColor: theme.border,
+          backgroundColor: theme.cardElevated,
+        }}
+      >
         {filteredMuezzins.length === 0 ? (
-          <div
-            className="py-6 text-center text-xs rounded-xl border"
-            style={{
-              borderColor: theme.border,
-              backgroundColor: theme.cardElevated,
-              color: theme.textSecondary,
-            }}
-          >
+          <div className="py-6 text-center text-xs" style={{ color: theme.textSecondary }}>
             {isArabic ? 'لا توجد نتائج مطابقة في المكتبة' : 'No matching muezzins found'}
           </div>
         ) : (
@@ -435,12 +434,11 @@ export function MuezzinLibrarySection({
             return (
               <div
                 key={m.id}
-                className="p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2.5"
+                className="p-2.5 transition-colors flex items-center justify-between gap-2.5"
                 style={{
-                  borderColor:
-                    isTrackActive || isDefault || isFajrAssigned ? theme.accent : theme.border,
+                  borderColor: theme.border,
                   backgroundColor:
-                    isDefault || isTrackActive ? theme.primaryLight : theme.cardElevated,
+                    isDefault || isTrackActive ? theme.primaryLight : 'transparent',
                 }}
               >
                 {/* Audition Play / Pause button + Track Info */}
@@ -571,68 +569,61 @@ export function MuezzinLibrarySection({
         )}
       </div>
 
-      {/* Dedicated Fajr Adhan Customization Toggle */}
+      {/* Unified Hairline-Divided Alert & Fajr Switches */}
       <div
-        className="p-3 rounded-xl border flex items-center justify-between gap-3"
+        className="divide-y rounded-xl px-3.5"
         style={{
           backgroundColor: theme.cardElevated,
           borderColor: theme.border,
         }}
       >
-        <div className="min-w-0">
-          <p
-            className="text-xs font-extrabold flex items-center gap-1.5"
-            style={{ color: theme.text }}
+        <div className="py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p
+              className="text-xs font-extrabold flex items-center gap-1.5"
+              style={{ color: theme.text }}
+            >
+              <Sparkles size={13} color={theme.accent} />
+              <span>{isArabic ? 'تخصيص صوت مستقل لأذان الفجر' : 'Separate Fajr Adhan Voice'}</span>
+            </p>
+            <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+              {settings.useSeparateFajrAdhan
+                ? isArabic
+                  ? `للفجر: ${fajrMuezzin.nameAr}`
+                  : `Fajr: ${fajrMuezzin.nameEn}`
+                : isArabic
+                  ? 'تشغيل صوت بالتثويب (الصلاة خير من النوم) للفجر'
+                  : 'Assign a dedicated Fajr Muezzin recording'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.useSeparateFajrAdhan}
+            onClick={() =>
+              updateSettings({ useSeparateFajrAdhan: !settings.useSeparateFajrAdhan })
+            }
+            className="min-h-[36px] px-3.5 py-1 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 transition-colors"
+            style={{
+              backgroundColor: settings.useSeparateFajrAdhan
+                ? theme.accent
+                : isDark
+                  ? '#2A3042'
+                  : '#E2E8F0',
+              color: settings.useSeparateFajrAdhan ? primaryInk : theme.textSecondary,
+            }}
           >
-            <Sparkles size={13} color={theme.accent} />
-            <span>{isArabic ? 'تخصيص صوت مستقل لأذان الفجر' : 'Separate Fajr Adhan Voice'}</span>
-          </p>
-          <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
             {settings.useSeparateFajrAdhan
               ? isArabic
-                ? `للفجر: ${fajrMuezzin.nameAr}`
-                : `Fajr: ${fajrMuezzin.nameEn}`
+                ? 'مفعّل'
+                : 'On'
               : isArabic
-                ? 'تشغيل صوت بالتثويب (الصلاة خير من النوم) للفجر'
-                : 'Assign a dedicated Fajr Muezzin recording'}
-          </p>
+                ? 'متوقف'
+                : 'Off'}
+          </button>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.useSeparateFajrAdhan}
-          onClick={() =>
-            updateSettings({ useSeparateFajrAdhan: !settings.useSeparateFajrAdhan })
-          }
-          className="min-h-[38px] px-3.5 py-1 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 transition-colors"
-          style={{
-            backgroundColor: settings.useSeparateFajrAdhan
-              ? theme.accent
-              : isDark
-                ? '#2A3042'
-                : '#E2E8F0',
-            color: settings.useSeparateFajrAdhan ? primaryInk : theme.textSecondary,
-          }}
-        >
-          {settings.useSeparateFajrAdhan
-            ? isArabic
-              ? 'مفعّل'
-              : 'On'
-            : isArabic
-              ? 'متوقف'
-              : 'Off'}
-        </button>
-      </div>
 
-      {/* Master Notification & Auto-Play Switches */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div
-          className="p-3 rounded-xl border flex items-center justify-between gap-2"
-          style={{
-            backgroundColor: theme.cardElevated,
-            borderColor: theme.border,
-          }}
-        >
+        <div className="py-3 flex items-center justify-between gap-3" style={{ borderColor: theme.border }}>
           <div className="min-w-0">
             <p className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: theme.text }}>
               <BellRing size={13} color={theme.accent} />
@@ -653,7 +644,7 @@ export function MuezzinLibrarySection({
             role="switch"
             aria-checked={settings.notificationsEnabled}
             onClick={() => void handleEnableNotifications()}
-            className="min-h-[36px] px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
+            className="min-h-[36px] px-3.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
             style={{
               backgroundColor: settings.notificationsEnabled
                 ? theme.accent
@@ -667,13 +658,7 @@ export function MuezzinLibrarySection({
           </button>
         </div>
 
-        <div
-          className="p-3 rounded-xl border flex items-center justify-between gap-2"
-          style={{
-            backgroundColor: theme.cardElevated,
-            borderColor: theme.border,
-          }}
-        >
+        <div className="py-3 flex items-center justify-between gap-3" style={{ borderColor: theme.border }}>
           <div className="min-w-0">
             <p className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: theme.text }}>
               <Volume2 size={13} color={theme.accent} />
@@ -688,7 +673,7 @@ export function MuezzinLibrarySection({
             role="switch"
             aria-checked={settings.autoPlayAdhan}
             onClick={() => updateSettings({ autoPlayAdhan: !settings.autoPlayAdhan })}
-            className="min-h-[36px] px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
+            className="min-h-[36px] px-3.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
             style={{
               backgroundColor: settings.autoPlayAdhan
                 ? theme.accent

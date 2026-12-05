@@ -1,7 +1,7 @@
 import { Check, X } from 'lucide-react';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 
 interface LanguagePickerProps {
   visible: boolean;

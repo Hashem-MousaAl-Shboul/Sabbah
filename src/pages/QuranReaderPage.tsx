@@ -56,7 +56,7 @@ import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useDialog } from '@/hooks/useDialog';
 import { RECITER_NAMES } from '@/utils/ttsService';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 
 interface QuranReaderPageProps {
@@ -444,11 +444,11 @@ export function QuranReaderPage({
                 triggerTouchFeedback();
                 setFontSize(fontSize - 2);
               }}
-              className="w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
+              className="w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
               style={{
                 backgroundColor: controlBg,
                 color: controlAccent,
-                borderColor: isGolden ? theme.border : 'transparent',
+                borderColor: theme.border,
               }}
               aria-label="تصغير الخط"
               title="تصغير الخط"
@@ -462,11 +462,11 @@ export function QuranReaderPage({
                 triggerTouchFeedback();
                 setFontSize(fontSize + 2);
               }}
-              className="w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
+              className="w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
               style={{
                 backgroundColor: controlBg,
                 color: controlAccent,
-                borderColor: isGolden ? theme.border : 'transparent',
+                borderColor: theme.border,
               }}
               aria-label="تكبير الخط"
               title="تكبير الخط"
@@ -840,7 +840,7 @@ export function QuranReaderPage({
                     triggerTouchFeedback();
                     setAutoFollowAyah((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl border text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
                   style={
                     autoFollowAyah
                       ? {

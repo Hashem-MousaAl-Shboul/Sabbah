@@ -1,29 +1,16 @@
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { AlertCircle, BellRing, CheckCircle2, X } from 'lucide-react';
-
-export type ToastType = 'success' | 'error' | 'info';
+import {
+  DialogContext,
+  type ConfirmOptions,
+  type ToastType,
+} from '@/hooks/useDialog';
 
 interface ToastState {
   id: number;
   message: string;
   type: ToastType;
 }
-
-export interface ConfirmOptions {
-  title: string;
-  message: string;
-  confirmText?: string;
-  cancelText?: string;
-  destructive?: boolean;
-  onConfirm: () => void | Promise<void>;
-}
-
-interface DialogContextValue {
-  showToast: (message: string, type?: ToastType) => void;
-  showConfirm: (options: ConfirmOptions) => void;
-}
-
-const DialogContext = createContext<DialogContextValue | null>(null);
 
 export function DialogProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -138,12 +125,4 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
       )}
     </DialogContext.Provider>
   );
-}
-
-export function useDialog(): DialogContextValue {
-  const ctx = useContext(DialogContext);
-  if (!ctx) {
-    throw new Error('useDialog must be used inside DialogProvider');
-  }
-  return ctx;
 }

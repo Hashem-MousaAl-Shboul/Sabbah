@@ -14,9 +14,39 @@ export default defineConfig({
     target: 'es2020',
     rollupOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'ui-vendor': ['lucide-react', '@tanstack/react-query', 'i18n-js'],
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (
+            id.includes('/react-dom/') ||
+            id.includes('/react/') ||
+            id.includes('/scheduler/')
+          ) {
+            return 'react-vendor';
+          }
+          if (id.includes('@firebase/auth') || id.includes('firebase/auth')) {
+            return 'firebase-auth';
+          }
+          if (id.includes('@firebase/firestore') || id.includes('firebase/firestore')) {
+            return 'firebase-firestore';
+          }
+          if (id.includes('firebase') || id.includes('/idb/')) {
+            return 'firebase-core';
+          }
+          if (
+            id.includes('/recharts/') ||
+            id.includes('/d3-') ||
+            id.includes('/victory-vendor/') ||
+            id.includes('/react-smooth/')
+          ) {
+            return 'charts-vendor';
+          }
+          if (id.includes('lucide-react')) {
+            return 'icons-vendor';
+          }
+          if (id.includes('@tanstack/') || id.includes('i18n-js')) {
+            return 'ui-vendor';
+          }
+          return undefined;
         },
       },
     },

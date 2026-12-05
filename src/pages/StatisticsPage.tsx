@@ -25,7 +25,7 @@ import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useFirestoreDailyStats } from '@/hooks/useFirestoreDailyStats';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { getLocalDateKey } from '@/utils/notificationService';
 
 interface StatisticsPageProps {
@@ -180,7 +180,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
           <button
             type="button"
             onClick={handleResetStats}
-            className="w-10 h-10 rounded-full bg-red-500/15 text-red-500 flex items-center justify-center cursor-pointer"
+            className="w-11 h-11 rounded-2xl border bg-red-500/10 border-red-500/20 text-red-500 flex items-center justify-center cursor-pointer transition-transform active:scale-95"
             aria-label={t('resetStats') || 'تصفير الإحصائيات'}
           >
             <RotateCcw size={18} />
@@ -200,17 +200,18 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                 color: theme.text,
               }}
             >
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-3.5">
                 <div>
                   <p className="text-xs font-bold" style={{ color: theme.textSecondary }}>
                     {t('dailyGoal') || 'الهدف اليومي'}
                   </p>
-                  <p className="text-2xl font-extrabold mt-0.5 tabular-nums">
-                    {todayStats.count} / {goal}
+                  <p className="text-3xl font-extrabold mt-0.5 tabular-nums tracking-tight">
+                    {todayStats.count}
+                    <span className="text-base font-bold opacity-55 ms-1.5">/ {goal}</span>
                   </p>
                 </div>
                 <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-sm tabular-nums"
+                  className="w-13 h-13 rounded-2xl flex items-center justify-center font-extrabold text-sm tabular-nums"
                   style={{
                     backgroundColor: theme.primaryLight,
                     color: theme.isGolden ? theme.accent : theme.text,
@@ -221,7 +222,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                 </div>
               </div>
               <div
-                className="w-full h-3 rounded-full overflow-hidden"
+                className="w-full h-2.5 rounded-full overflow-hidden"
                 style={{ backgroundColor: theme.progressTrack }}
               >
                 <div
@@ -231,19 +232,23 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
               </div>
             </section>
 
-            {/* 4 Summary Tiles */}
+            {/* 4 Summary KPI Tiles */}
             <section className="grid grid-cols-2 gap-3">
               <div
                 className="rounded-2xl border p-4 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
-                <TrendingUp
-                  size={18}
-                  className="mb-2"
-                  style={{ color: theme.isGolden ? theme.accent : '#2D8B6F' }}
-                />
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  style={{
+                    backgroundColor: theme.isGolden ? 'rgba(245, 196, 81, 0.14)' : 'rgba(45, 139, 111, 0.12)',
+                    color: theme.isGolden ? theme.accent : '#2D8B6F',
+                  }}
+                >
+                  <TrendingUp size={18} />
+                </div>
                 <p className="text-2xl font-extrabold tabular-nums">{todayStats.count}</p>
-                <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('today') || 'اليوم'}
                 </p>
               </div>
@@ -252,9 +257,17 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                 className="rounded-2xl border p-4 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
-                <Award size={18} className="mb-2" style={{ color: theme.accent }} />
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  style={{
+                    backgroundColor: 'rgba(212, 168, 83, 0.14)',
+                    color: theme.accent,
+                  }}
+                >
+                  <Award size={18} />
+                </div>
                 <p className="text-2xl font-extrabold tabular-nums">{totalCount}</p>
-                <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('totalDhikr') || 'الإجمالي'}
                 </p>
               </div>
@@ -263,13 +276,17 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                 className="rounded-2xl border p-4 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
-                <Flame
-                  size={18}
-                  className="mb-2"
-                  style={{ color: theme.isGolden ? '#FFD166' : '#D97706' }}
-                />
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  style={{
+                    backgroundColor: 'rgba(217, 119, 6, 0.14)',
+                    color: theme.isGolden ? '#FFD166' : '#D97706',
+                  }}
+                >
+                  <Flame size={18} />
+                </div>
                 <p className="text-2xl font-extrabold tabular-nums">{streak}</p>
-                <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('streakDays') || 'أيام متتالية'}
                 </p>
               </div>
@@ -278,13 +295,17 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                 className="rounded-2xl border p-4 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
-                <CheckCircle2
-                  size={18}
-                  className="mb-2"
-                  style={{ color: theme.isGolden ? theme.accent : '#3777A8' }}
-                />
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  style={{
+                    backgroundColor: theme.isGolden ? 'rgba(245, 196, 81, 0.14)' : 'rgba(55, 119, 168, 0.12)',
+                    color: theme.isGolden ? theme.accent : '#3777A8',
+                  }}
+                >
+                  <CheckCircle2 size={18} />
+                </div>
                 <p className="text-2xl font-extrabold tabular-nums">{todayStats.dhikrCompleted}</p>
-                <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('completed') || 'مكتمل'}
                 </p>
               </div>
@@ -491,7 +512,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
 
               {/* 7-day quantitative summary separated by hairline divider */}
               <div
-                className="mt-4 pt-3 border-t grid grid-cols-3 gap-3 text-center"
+                className="mt-4 pt-3.5 border-t grid grid-cols-3 gap-3 text-center"
                 style={{ borderColor: theme.border }}
               >
                 <div>
@@ -523,27 +544,24 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
               </div>
             </section>
 
-            {/* Dhikr Breakdown */}
+            {/* Dhikr Breakdown — sleek hairline rows inside single card */}
             <section
               className="rounded-[24px] border p-5 surface-card"
               style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
             >
               <h3 className="text-sm font-extrabold mb-3">{t('dhikrDetails') || 'تفاصيل الأذكار'}</h3>
-              <div className="space-y-2.5">
+              <div className="divide-y" style={{ borderColor: theme.border }}>
                 {dhikrList.map((d) => {
                   const pct =
                     d.targetCount > 0 ? Math.min(100, Math.round((d.count / d.targetCount) * 100)) : 0;
                   return (
                     <div
                       key={d.id}
-                      className="p-3 rounded-xl border"
-                      style={{
-                        backgroundColor: theme.cardElevated,
-                        borderColor: theme.border,
-                      }}
+                      className="py-3 first:pt-1 last:pb-1"
+                      style={{ borderColor: theme.border }}
                     >
-                      <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                        <span>{d.arabicText}</span>
+                      <div className="flex items-center justify-between text-xs font-bold mb-2">
+                        <span className="font-quran text-base font-bold">{d.arabicText}</span>
                         <span
                           className="tabular-nums"
                           style={{ color: theme.isGolden ? theme.accent : theme.text }}
@@ -552,7 +570,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                         </span>
                       </div>
                       <div
-                        className="w-full h-2 rounded-full overflow-hidden"
+                        className="w-full h-1.5 rounded-full overflow-hidden"
                         style={{ backgroundColor: theme.progressTrack }}
                       >
                         <div

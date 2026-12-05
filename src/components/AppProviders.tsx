@@ -1,16 +1,16 @@
 import React, { useMemo } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DialogProvider } from '@/hooks/useDialog';
-import { LanguageProvider } from '@/hooks/useLanguageStore';
-import { TasbihProvider } from '@/hooks/useTasbihStore';
+import { DialogProvider } from '@/providers/DialogProvider';
+import { LanguageProvider } from '@/providers/LanguageProvider';
+import { TasbihProvider } from '@/providers/TasbihProvider';
 import { ThemeProvider } from '@/theme/ThemeProvider';
-import { AdhkarCountsProvider } from '@/hooks/useAdhkarCountsStore';
-import { FavoritesProvider } from '@/hooks/useFavoritesStore';
-import { CompassStyleProvider } from '@/hooks/useCompassStyleStore';
-import { ReciterProvider } from '@/hooks/useReciterStore';
-import { QuranProvider } from '@/hooks/useQuranStore';
-import { QuranAudioProvider } from '@/hooks/useQuranAudio';
-import { AdhanProvider } from '@/hooks/useAdhanStore';
+import { AdhkarCountsProvider } from '@/providers/AdhkarCountsProvider';
+import { FavoritesProvider } from '@/providers/FavoritesProvider';
+import { CompassStyleProvider } from '@/providers/CompassStyleProvider';
+import { ReciterProvider } from '@/providers/ReciterProvider';
+import { QuranProvider } from '@/providers/QuranProvider';
+import { QuranAudioProvider } from '@/providers/QuranAudioProvider';
+import { AdhanProvider } from '@/providers/AdhanProvider';
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const queryClient = useMemo(

@@ -1,12 +1,8 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AdhkarCountsContext,
+  type AdhkarCountsContextValue,
+} from '@/hooks/useAdhkarCountsStore';
 import { storage } from '@/utils/storage';
 import { getLocalDateKey } from '@/utils/notificationService';
 
@@ -34,17 +30,6 @@ function loadTodayCounts(): Record<string, number> {
     return {};
   }
 }
-
-interface AdhkarCountsContextValue {
-  counts: Record<string, number>;
-  getCount: (id: string) => number;
-  incrementAdhkarCount: (id: string) => number;
-  decrementAdhkarCount: (id: string) => number;
-  resetAdhkarCount: (id: string) => void;
-  resetAllAdhkarCounts: () => void;
-}
-
-const AdhkarCountsContext = createContext<AdhkarCountsContextValue | null>(null);
 
 export function AdhkarCountsProvider({ children }: { children: React.ReactNode }) {
   const [counts, setCounts] = useState<Record<string, number>>(() => loadTodayCounts());
@@ -111,12 +96,4 @@ export function AdhkarCountsProvider({ children }: { children: React.ReactNode }
   return (
     <AdhkarCountsContext.Provider value={value}>{children}</AdhkarCountsContext.Provider>
   );
-}
-
-export function useAdhkarCountsStore(): AdhkarCountsContextValue {
-  const ctx = useContext(AdhkarCountsContext);
-  if (!ctx) {
-    throw new Error('useAdhkarCountsStore must be used inside AdhkarCountsProvider');
-  }
-  return ctx;
 }

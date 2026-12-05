@@ -3,9 +3,9 @@ import { Check, ImagePlus, X } from 'lucide-react';
 import {
   BACKGROUND_THEMES,
   COLOR_THEMES,
-  useTheme,
   type BackgroundThemeKey,
-} from '@/theme/ThemeProvider';
+} from '@/theme/themeTokens';
+import { useTheme } from '@/theme/useTheme';
 import { useTasbihStore, type AppSettings } from '@/hooks/useTasbihStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';

@@ -1,15 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FavoritesContext } from '@/hooks/useFavoritesStore';
 import { storage } from '@/utils/storage';
 
 const FAVORITES_KEY = 'adhkar_favorites';
-
-interface FavoritesContextValue {
-  favorites: string[];
-  isFavorite: (id: string) => boolean;
-  toggleFavorite: (id: string) => void;
-}
-
-const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -40,12 +33,4 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
       {children}
     </FavoritesContext.Provider>
   );
-}
-
-export function useFavoritesStore(): FavoritesContextValue {
-  const ctx = useContext(FavoritesContext);
-  if (!ctx) {
-    throw new Error('useFavoritesStore must be used inside FavoritesProvider');
-  }
-  return ctx;
 }

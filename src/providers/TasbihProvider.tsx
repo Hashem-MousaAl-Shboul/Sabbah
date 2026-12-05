@@ -1,21 +1,21 @@
 import React, {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { DEFAULT_DHIKR_LIST } from '@/constants/dhikr';
+import {
+  TasbihContext,
+  type AppSettings,
+  type DailyStats,
+  type TasbihContextValue,
+} from '@/hooks/useTasbihStore';
 import { Dhikr } from '@/types';
 import { storage } from '@/utils/storage';
-import {
-  DEFAULT_TAP_SOUND_ID,
-  soundService,
-  type TasbihSoundId,
-} from '@/utils/soundService';
-import { hapticService, type HapticIntensity } from '@/utils/hapticService';
+import { DEFAULT_TAP_SOUND_ID, soundService } from '@/utils/soundService';
+import { hapticService } from '@/utils/hapticService';
 import { getLocalDateKey } from '@/utils/notificationService';
 import {
   captureRollbackSnapshot,
@@ -26,39 +26,6 @@ import {
   sanitizeDhikrList,
   sanitizeSettingsPartial,
 } from '@/utils/rollback';
-import type { BackgroundThemeKey } from '@/theme/ThemeProvider';
-
-export interface DailyStats {
-  date: string;
-  count: number;
-  dhikrCompleted: number;
-}
-
-export interface AppSettings {
-  theme: 'light' | 'dark' | 'golden';
-  colorTheme: 'gold' | 'blue' | 'green' | 'purple' | 'teal' | 'rose';
-  backgroundTheme: BackgroundThemeKey;
-  customBackgroundUri?: string;
-  language: string;
-  sound: boolean;
-  tapSoundId: TasbihSoundId;
-  vibration: boolean;
-  vibrationIntensity: HapticIntensity;
-  hapticPerCountEnabled: boolean;
-  hapticCountInterval: number;
-  notifications: boolean;
-  morningReminderTime: string;
-  eveningReminderTime: string;
-  dailyTasbihReminderEnabled: boolean;
-  dailyTasbihReminderTime: string;
-  autoReset: boolean;
-  fontSize: 'small' | 'medium' | 'large';
-  animationsEnabled: boolean;
-  showTransliteration: boolean;
-  showTranslation: boolean;
-  ttsSpeed: number;
-  dailyGoal: number;
-}
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -106,44 +73,6 @@ function loadJson<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
-
-interface TasbihContextValue {
-  dhikrList: Dhikr[];
-  activeDhikrIndex: number;
-  activeDhikr: Dhikr | null;
-  currentCount: number;
-  settings: AppSettings;
-  stats: DailyStats[];
-  isLoaded: boolean;
-  hasRollbackSnapshot: boolean;
-  incrementDhikr: () => { completed: boolean; newCount: number };
-  decrementDhikr: () => void;
-  resetCurrentDhikr: () => void;
-  resetAllCounters: () => void;
-  setActiveDhikr: (index: number) => void;
-  addCustomDhikr: (dhikr: Omit<Dhikr, 'id' | 'count'>) => void;
-  saveDhikrPreset: (
-    dhikr: Omit<Dhikr, 'id' | 'count'>,
-    activate?: boolean
-  ) => { dhikr: Dhikr; index: number; alreadyExists: boolean };
-  deleteCustomDhikr: (id: string) => void;
-  updateDhikrTarget: (id: string, targetCount: number, resetCount?: boolean) => void;
-  updateSettings: (partial: Partial<AppSettings>) => void;
-  resetSettings: () => void;
-  resetAllStats: () => void;
-  resetAllData: () => void;
-  rollbackLastSnapshot: () => boolean;
-  importBackupData: (data: {
-    settings?: Partial<AppSettings>;
-    dhikrList?: Dhikr[];
-    stats?: DailyStats[];
-  }) => void;
-  getTodayStats: () => DailyStats;
-  getTotalCount: () => number;
-  getStreak: () => number;
-}
-
-const TasbihContext = createContext<TasbihContextValue | null>(null);
 
 export function TasbihProvider({ children }: { children: React.ReactNode }) {
   const [dhikrList, setDhikrList] = useState<Dhikr[]>(
@@ -582,7 +511,6 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
     let streak = 0;
     const cursor = new Date();
 
-    // Check today first, otherwise allow starting from yesterday if user hasn't tapped today yet
     const todayStr = getLocalDateKey(cursor);
     if (!activeDates.has(todayStr)) {
       cursor.setDate(cursor.getDate() - 1);
@@ -660,12 +588,4 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
   return (
     <TasbihContext.Provider value={contextValue}>{children}</TasbihContext.Provider>
   );
-}
-
-export function useTasbihStore(): TasbihContextValue {
-  const ctx = useContext(TasbihContext);
-  if (!ctx) {
-    throw new Error('useTasbihStore must be used inside TasbihProvider');
-  }
-  return ctx;
 }

@@ -44,7 +44,7 @@ import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useDialog } from '@/hooks/useDialog';
 import { RECITER_NAMES } from '@/utils/ttsService';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 
 type QuranViewTab = 'surah' | 'juz' | 'page' | 'hizb';
@@ -443,7 +443,7 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
           <button
             type="button"
             onClick={handleQuickSearchJump}
-            className="w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer border"
+            className="w-11 h-11 rounded-2xl flex items-center justify-center transition-all active:scale-95 cursor-pointer border"
             style={
               searchQuery.trim().length > 0
                 ? {
@@ -453,12 +453,12 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
                   }
                 : {
                     backgroundColor: isGolden
-                      ? 'rgba(245, 196, 81, 0.16)'
+                      ? 'rgba(245, 196, 81, 0.14)'
                       : theme.isDarkLike
-                        ? 'rgba(255,255,255,0.08)'
-                        : 'rgba(27,67,50,0.08)',
+                        ? 'rgba(255,255,255,0.06)'
+                        : 'rgba(27,67,50,0.06)',
                     color: isGolden || theme.isDarkLike ? '#F5C451' : '#1B4332',
-                    borderColor: isGolden ? 'rgba(245, 196, 81, 0.45)' : 'transparent',
+                    borderColor: isGolden ? 'rgba(245, 196, 81, 0.45)' : theme.border,
                   }
             }
             aria-label="البحث السريع في القرآن الكريم"
@@ -495,12 +495,12 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
                 ayahNumber: lastRead.ayahNumber,
               });
             }}
-            className="relative overflow-hidden w-full rounded-[24px] p-5 border text-start flex items-center justify-between gap-4 transition-transform duration-150 active:scale-[0.99] cursor-pointer surface-card"
+            className="relative overflow-hidden w-full rounded-3xl p-5 sm:p-7 border text-start flex items-center justify-between gap-4 transition-transform duration-150 active:scale-[0.99] cursor-pointer surface-hero"
             style={{
               background: isGolden
                 ? 'linear-gradient(135deg, #262012 0%, #0B0A07 100%)'
                 : 'linear-gradient(135deg, #1B4332 0%, #102B20 100%)',
-              borderColor: isGolden ? '#F5C451' : 'rgba(212, 168, 83, 0.45)',
+              borderColor: isGolden ? 'rgba(245, 196, 81, 0.4)' : 'rgba(212, 168, 83, 0.35)',
             }}
           >
             <div
@@ -516,7 +516,7 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
               >
                 {t('lastRead') || 'آخر قراءة'} · {RECITER_NAMES[selectedReciter]}
               </p>
-              <p className="font-quran text-2xl font-bold leading-snug">
+              <p className="font-quran text-2xl sm:text-3xl font-bold leading-snug heading-balance">
                 {t('surah')}{' '}
                 {cleanSurahName(lastRead.surahName, lastRead.surahNumber)}
               </p>
@@ -542,12 +542,12 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
               triggerTouch();
               onOpenReader({ surahNumber: 1, ayahNumber: 1 });
             }}
-            className="relative overflow-hidden w-full rounded-[24px] p-5 border text-start flex items-center justify-between gap-4 transition-transform duration-150 active:scale-[0.99] cursor-pointer surface-card"
+            className="relative overflow-hidden w-full rounded-3xl p-5 sm:p-7 border text-start flex items-center justify-between gap-4 transition-transform duration-150 active:scale-[0.99] cursor-pointer surface-hero"
             style={{
               background: isGolden
                 ? 'linear-gradient(135deg, #262012 0%, #0B0A07 100%)'
                 : 'linear-gradient(135deg, #1B4332 0%, #102B20 100%)',
-              borderColor: isGolden ? '#F5C451' : 'rgba(212, 168, 83, 0.45)',
+              borderColor: isGolden ? 'rgba(245, 196, 81, 0.4)' : 'rgba(212, 168, 83, 0.35)',
             }}
           >
             <div
@@ -563,7 +563,7 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
               >
                 المصحف الشريف · ١١٤ سورة · ٦٠٤ صفحات
               </p>
-              <p className="font-quran text-2xl font-bold leading-snug">
+              <p className="font-quran text-2xl sm:text-3xl font-bold leading-snug heading-balance">
                 ابدأ تلاوتك بسورة الفاتحة
               </p>
               <p
@@ -596,7 +596,7 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
               {bookmarks.map((bm) => (
                 <div
                   key={bm.id}
-                  className="rounded-2xl border p-3 flex items-center gap-2.5 shrink-0 max-w-[260px]"
+                  className="surface-card rounded-2xl border p-3 flex items-center gap-2.5 shrink-0 max-w-[260px]"
                   style={{
                     backgroundColor: theme.card,
                     borderColor: theme.border,
@@ -633,7 +633,7 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
                       triggerTouch();
                       removeBookmark(bm.id);
                     }}
-                    className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer shrink-0"
+                    className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer shrink-0"
                     style={{ color: theme.textSecondary }}
                     aria-label="إزالة العلامة المرجعية"
                   >
@@ -647,7 +647,7 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
 
         {/* 4 Navigation Tabs */}
         <div
-          className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl border"
+          className="surface-card grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl border"
           style={{ backgroundColor: theme.card, borderColor: theme.border }}
         >
           {(
@@ -884,14 +884,14 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
                         </div>
                       </button>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
                             triggerTouch();
                             toggleFavoriteSurah(surah.number);
                           }}
-                          className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-rose-500/10 active:scale-90 transition-all cursor-pointer"
+                          className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-rose-500/10 active:scale-90 transition-all cursor-pointer"
                           style={{
                             color: isFav ? '#E05263' : theme.textSecondary,
                           }}
@@ -914,11 +914,11 @@ export function QuranPage({ onOpenReader }: QuranPageProps) {
                               playSurah(surah.number, selectedReciter);
                             }
                           }}
-                          className="w-11 h-11 rounded-full flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                          className="w-10 h-10 rounded-xl flex items-center justify-center active:scale-90 transition-all cursor-pointer border"
                           style={{
                             backgroundColor: isThisPlaying ? goldFill : theme.cardElevated,
                             color: isThisPlaying ? goldInk : theme.accent,
-                            border: isGolden ? `1px solid ${theme.border}` : undefined,
+                            borderColor: isThisPlaying ? goldFill : theme.border,
                           }}
                           aria-label={
                             isThisPlaying ? 'إيقاف مؤقت' : `تشغيل سورة ${surah.name}`

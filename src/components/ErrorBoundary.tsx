@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { recordError } from '@/utils/observability';
+import { isDynamicImportError } from '@/utils/lazyImport';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -9,13 +10,17 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  isModuleLoadError: boolean;
 }
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = { hasError: false, isModuleLoadError: false };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return {
+      hasError: true,
+      isModuleLoadError: isDynamicImportError(error),
+    };
   }
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
@@ -28,7 +33,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   private handleRecover = () => {
-    this.setState({ hasError: false });
+    if (this.state.isModuleLoadError && typeof window !== 'undefined') {
+      window.location.reload();
+      return;
+    }
+    this.setState({ hasError: false, isModuleLoadError: false });
     if (this.props.onResetRoute) {
       this.props.onResetRoute();
     } else if (typeof window !== 'undefined') {

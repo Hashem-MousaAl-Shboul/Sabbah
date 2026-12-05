@@ -1,42 +1,12 @@
 import React, { memo, useId, useState } from 'react';
 import { Check, Target, X } from 'lucide-react';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
+import {
+  RING_DAILY_GOAL_PRESETS,
+  computeDailyGoalMetrics,
+} from '@/utils/dailyGoal';
 import { hapticService } from '@/utils/hapticService';
-
-export interface DailyGoalMetrics {
-  safeToday: number;
-  safeGoal: number;
-  ratio: number;
-  percentage: number;
-  remaining: number;
-  isCompleted: boolean;
-}
-
-export function computeDailyGoalMetrics(
-  todayCount: number,
-  dailyGoal: number
-): DailyGoalMetrics {
-  const safeGoal =
-    Number.isFinite(dailyGoal) && dailyGoal > 0
-      ? Math.max(1, Math.min(100_000, Math.round(dailyGoal)))
-      : 100;
-  const safeToday =
-    Number.isFinite(todayCount) && todayCount > 0 ? Math.round(todayCount) : 0;
-  const ratio = Math.min(1, safeToday / safeGoal);
-  const percentage = Math.min(100, Math.round(ratio * 100));
-  const remaining = Math.max(0, safeGoal - safeToday);
-  return {
-    safeToday,
-    safeGoal,
-    ratio,
-    percentage,
-    remaining,
-    isCompleted: safeToday >= safeGoal,
-  };
-}
-
-const DAILY_GOAL_PRESETS = [33, 100, 300, 500, 1000] as const;
 
 interface DailyGoalProgressRingProps {
   todayCount: number;
@@ -155,134 +125,127 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
 
   return (
     <>
-      <div className="w-full max-w-[500px] mx-auto px-4 pt-1 relative z-20">
-        <div
-          className="rounded-2xl border backdrop-blur-xl px-3 py-2 flex items-center justify-between gap-3 surface-card transition-colors duration-200"
-          style={surfaceStyle}
+      <div className="px-3.5 py-2 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onOpenStatistics}
+          className="flex items-center gap-3 flex-1 min-w-0 text-start cursor-pointer group"
+          aria-label={`${dailyGoalLabel}: ${metrics.safeToday} / ${metrics.safeGoal} (${metrics.percentage}%)`}
         >
-          <button
-            type="button"
-            onClick={onOpenStatistics}
-            className="flex items-center gap-3 flex-1 min-w-0 text-start cursor-pointer group"
-            aria-label={`${dailyGoalLabel}: ${metrics.safeToday} / ${metrics.safeGoal} (${metrics.percentage}%)`}
+          {/* Circular Progress Ring Visualizer */}
+          <div
+            role="progressbar"
+            aria-valuenow={metrics.percentage}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={dailyGoalLabel}
+            className="relative w-11 h-11 shrink-0 flex items-center justify-center"
           >
-            {/* Circular Progress Ring Visualizer */}
-            <div
-              role="progressbar"
-              aria-valuenow={metrics.percentage}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={dailyGoalLabel}
-              className="relative w-12 h-12 shrink-0 flex items-center justify-center"
+            <svg
+              width={44}
+              height={44}
+              viewBox="0 0 56 56"
+              className="-rotate-90"
+              aria-hidden="true"
             >
-              <svg
-                width={48}
-                height={48}
-                viewBox="0 0 56 56"
-                className="-rotate-90"
-                aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor={ringStartColor} />
-                    <stop offset="100%" stopColor={ringEndColor} />
-                  </linearGradient>
-                </defs>
-                <circle
-                  cx={28}
-                  cy={28}
-                  r={radius}
-                  fill="none"
-                  stroke={trackStroke}
-                  strokeWidth={4.5}
-                />
-                <circle
-                  cx={28}
-                  cy={28}
-                  r={radius}
-                  fill="none"
-                  stroke={`url(#${gradId})`}
-                  strokeWidth={4.5}
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                  className="transition-[stroke-dashoffset] duration-300 ease-out"
-                />
-              </svg>
-              <span
-                className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold tabular-nums"
-                style={{ color: accentColor }}
-              >
-                {metrics.percentage}%
+              <defs>
+                <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={ringStartColor} />
+                  <stop offset="100%" stopColor={ringEndColor} />
+                </linearGradient>
+              </defs>
+              <circle
+                cx={28}
+                cy={28}
+                r={radius}
+                fill="none"
+                stroke={trackStroke}
+                strokeWidth={4.5}
+              />
+              <circle
+                cx={28}
+                cy={28}
+                r={radius}
+                fill="none"
+                stroke={`url(#${gradId})`}
+                strokeWidth={4.5}
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={strokeDashoffset}
+                className="transition-[stroke-dashoffset] duration-300 ease-out"
+              />
+            </svg>
+            <span
+              className="absolute inset-0 flex items-center justify-center text-[10.5px] font-extrabold tabular-nums"
+              style={{ color: accentColor }}
+            >
+              {metrics.percentage}%
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-extrabold truncate" style={{ color: surfaceStyle.color }}>
+                {dailyGoalLabel}
+              </span>
+              {metrics.isCompleted && (
+                <span
+                  className="inline-flex items-center gap-0.5 text-[10.5px] font-extrabold shrink-0"
+                  style={{ color: accentColor }}
+                >
+                  <span aria-hidden="true">·</span>
+                  <Check size={11} strokeWidth={3} />
+                  <span>{isArabic ? 'مكتمل' : 'Done'}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11px] font-bold tabular-nums mt-0.5">
+              <span style={{ color: accentColor }}>
+                {metrics.safeToday.toLocaleString(numberLocale)}
+              </span>
+              <span style={{ color: mutedColor }}>
+                / {metrics.safeGoal.toLocaleString(numberLocale)}
+              </span>
+              <span style={{ color: mutedColor }} aria-hidden="true">
+                ·
+              </span>
+              <span className="truncate" style={{ color: mutedColor }}>
+                {metrics.isCompleted
+                  ? isArabic
+                    ? 'تقبل الله طاعتكم'
+                    : 'Target reached'
+                  : isArabic
+                    ? `متبقي ${metrics.remaining.toLocaleString(numberLocale)}`
+                    : `${metrics.remaining.toLocaleString(numberLocale)} left`}
               </span>
             </div>
+          </div>
+        </button>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-extrabold truncate">{dailyGoalLabel}</span>
-                {metrics.isCompleted && (
-                  <span
-                    className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0"
-                    style={{
-                      backgroundColor: isGolden
-                        ? 'rgba(255, 209, 102, 0.18)'
-                        : 'rgba(45, 139, 111, 0.18)',
-                      color: accentColor,
-                    }}
-                  >
-                    <Check size={10} strokeWidth={3} />
-                    <span>{isArabic ? 'مكتمل' : 'Done'}</span>
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 text-[11px] font-bold tabular-nums mt-0.5">
-                <span style={{ color: accentColor }}>
-                  {metrics.safeToday.toLocaleString(numberLocale)}
-                </span>
-                <span style={{ color: mutedColor }}>
-                  / {metrics.safeGoal.toLocaleString(numberLocale)}
-                </span>
-                <span style={{ color: mutedColor }} aria-hidden="true">
-                  ·
-                </span>
-                <span className="truncate" style={{ color: mutedColor }}>
-                  {metrics.isCompleted
-                    ? isArabic
-                      ? 'تقبل الله طاعتكم'
-                      : 'Target reached'
-                    : isArabic
-                      ? `متبقي ${metrics.remaining.toLocaleString(numberLocale)}`
-                      : `${metrics.remaining.toLocaleString(numberLocale)} left`}
-                </span>
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenGoalEditor}
-            className="min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-transform active:scale-95"
-            style={{
-              borderColor: isGolden
-                ? 'rgba(245, 196, 81, 0.35)'
-                : isDark
-                  ? 'rgba(212, 168, 83, 0.25)'
-                  : 'rgba(130, 88, 58, 0.22)',
-              color: accentColor,
-              backgroundColor: isGolden
-                ? 'rgba(245, 196, 81, 0.1)'
-                : isDark
-                  ? 'rgba(212, 168, 83, 0.1)'
-                  : 'rgba(185, 87, 41, 0.08)',
-            }}
-            aria-label={isArabic ? 'تعديل الهدف اليومي' : 'Edit daily goal'}
-            title={isArabic ? 'تعديل الهدف اليومي' : 'Edit daily goal'}
-          >
-            <Target size={13} strokeWidth={2.3} />
-            <span>{isArabic ? 'الهدف' : 'Goal'}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleOpenGoalEditor}
+          className="min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-transform active:scale-95"
+          style={{
+            borderColor: isGolden
+              ? 'rgba(245, 196, 81, 0.35)'
+              : isDark
+                ? 'rgba(212, 168, 83, 0.25)'
+                : 'rgba(130, 88, 58, 0.22)',
+            color: accentColor,
+            backgroundColor: isGolden
+              ? 'rgba(245, 196, 81, 0.1)'
+              : isDark
+                ? 'rgba(212, 168, 83, 0.1)'
+                : 'rgba(185, 87, 41, 0.08)',
+          }}
+          aria-label={isArabic ? 'تعديل الهدف اليومي' : 'Edit daily goal'}
+          title={isArabic ? 'تعديل الهدف اليومي' : 'Edit daily goal'}
+        >
+          <Target size={13} strokeWidth={2.3} />
+          <span>{isArabic ? 'الهدف' : 'Goal'}</span>
+        </button>
       </div>
 
       {/* Daily Goal Quick Editor Modal */}
@@ -317,7 +280,7 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
             </div>
 
             <div className="grid grid-cols-5 gap-1.5 mb-3">
-              {DAILY_GOAL_PRESETS.map((preset) => {
+              {RING_DAILY_GOAL_PRESETS.map((preset) => {
                 const active = draftGoal === preset;
                 return (
                   <button

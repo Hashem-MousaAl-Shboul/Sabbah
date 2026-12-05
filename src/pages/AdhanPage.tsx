@@ -53,7 +53,7 @@ import { useAdhanStore } from '@/hooks/useAdhanStore';
 import { QIBLA_CITY_PRESETS } from '@/hooks/useQibla';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { formatAudioClock, getMuezzinById } from '@/utils/adhanAudioService';
 import { computeSunnahMilestones, getNowInTimezone } from '@/utils/prayerTimesCalculator';
 import {
@@ -269,15 +269,16 @@ export function AdhanPage() {
           <button
             type="button"
             onClick={() => (isAdhanPlaying ? stopAdhan() : void playMuezzin())}
-            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
             style={{
               backgroundColor: isAdhanPlaying
                 ? theme.accent
                 : isGolden
-                  ? 'rgba(245, 196, 81, 0.16)'
+                  ? 'rgba(245, 196, 81, 0.14)'
                   : isDark
-                    ? 'rgba(255,255,255,0.08)'
-                    : 'rgba(27,67,50,0.08)',
+                    ? 'rgba(255,255,255,0.06)'
+                    : 'rgba(27,67,50,0.06)',
+              borderColor: isAdhanPlaying ? theme.accent : theme.border,
               color: isAdhanPlaying
                 ? activeAccentInk
                 : isGolden
@@ -312,13 +313,14 @@ export function AdhanPage() {
           <button
             type="button"
             onClick={refreshTimings}
-            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
             style={{
               backgroundColor: isGolden
-                ? 'rgba(245, 196, 81, 0.16)'
+                ? 'rgba(245, 196, 81, 0.14)'
                 : isDark
-                  ? 'rgba(255,255,255,0.08)'
-                  : 'rgba(27,67,50,0.08)',
+                  ? 'rgba(255,255,255,0.06)'
+                  : 'rgba(27,67,50,0.06)',
+              borderColor: theme.border,
               color: isGolden ? '#FFD166' : isDark ? '#FFFFFF' : '#1B4332',
             }}
             aria-label={isArabic ? 'تحديث المواقيت' : 'Refresh prayer times'}
@@ -422,15 +424,23 @@ export function AdhanPage() {
 
         {/* Hero Next-Prayer Countdown Banner */}
         <section
-          className="rounded-3xl p-5 sm:p-6 border surface-card"
+          className="rounded-3xl p-5 sm:p-7 border surface-hero relative overflow-hidden"
           style={{
-            backgroundColor: theme.card,
-            borderColor: theme.border,
+            background: isGolden
+              ? 'linear-gradient(135deg, #251E0E 0%, #161208 100%)'
+              : isDark
+                ? 'linear-gradient(135deg, #1D2926 0%, #141926 100%)'
+                : 'linear-gradient(135deg, #173B2D 0%, #102B20 100%)',
+            borderColor: isGolden ? 'rgba(245, 196, 81, 0.32)' : 'rgba(212, 168, 83, 0.24)',
+            color: '#FFFDF9',
           }}
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold" style={{ color: theme.accent }}>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
+            <div className="space-y-2">
+              <p
+                className="text-xs font-extrabold tracking-wide"
+                style={{ color: isGolden ? '#FFD166' : '#E8BE67' }}
+              >
                 {nextPrayer
                   ? isArabic
                     ? nextPrayer.isTomorrow
@@ -444,11 +454,8 @@ export function AdhanPage() {
                     : 'Daily Prayer Schedule'}
               </p>
 
-              <div className="flex items-baseline gap-3 flex-wrap">
-                <h2
-                  className="text-2xl sm:text-3xl font-extrabold"
-                  style={{ color: theme.text }}
-                >
+              <div className="flex items-baseline gap-3.5 flex-wrap">
+                <h2 className="text-3xl sm:text-4xl font-extrabold heading-balance text-[#FFFDF9]">
                   {nextPrayerMeta
                     ? isArabic
                       ? nextPrayerMeta.nameAr
@@ -462,25 +469,24 @@ export function AdhanPage() {
                 {nextPrayer && (
                   <span
                     dir="ltr"
-                    className="text-lg sm:text-xl font-bold tabular-nums"
-                    style={{ color: theme.textSecondary }}
+                    className="text-xl sm:text-2xl font-bold tabular-nums text-white/80"
                   >
                     {formatPrayerTime(nextPrayer.time24, settings.timeFormat, isArabic)}
                   </span>
                 )}
               </div>
 
-              <div
-                className="flex items-center gap-2 text-xs flex-wrap"
-                style={{ color: theme.textSecondary }}
-              >
+              <div className="flex items-center gap-2 text-xs flex-wrap text-white/75">
                 {hijriLabel && <span>{hijriLabel}</span>}
                 {hijriLabel && todayTimings?.gregorianReadable && <span aria-hidden="true">·</span>}
                 {todayTimings?.gregorianReadable && (
                   <span dir="ltr">{todayTimings.gregorianReadable}</span>
                 )}
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums font-semibold" style={{ color: theme.accent }}>
+                <span
+                  className="tabular-nums font-bold"
+                  style={{ color: isGolden ? '#FFD166' : '#E8BE67' }}
+                >
                   {isArabic
                     ? `أنجزت ${completedPrayerCount} من ٥ صلوات اليوم`
                     : `${completedPrayerCount}/5 prayers logged`}
@@ -496,16 +502,16 @@ export function AdhanPage() {
               </div>
             </div>
 
-            <div className="flex flex-col md:items-end gap-2">
+            <div className="flex flex-col md:items-end gap-3">
               {nextPrayer && (
                 <div className="flex flex-col md:items-end gap-0.5">
-                  <span className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                  <span className="text-[11px] font-bold text-white/70">
                     {isArabic ? 'الوقت المتبقي للأذان' : 'Time Remaining'}
                   </span>
                   <p
                     dir="ltr"
                     className="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums"
-                    style={{ color: theme.accent }}
+                    style={{ color: isGolden ? '#FFD166' : '#E8BE67' }}
                   >
                     {nextPrayer.formattedCountdown}
                   </p>
@@ -517,17 +523,17 @@ export function AdhanPage() {
                   type="button"
                   onClick={() => void handleCopySchedule()}
                   disabled={!todayTimings}
-                  className="min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="min-h-[42px] px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
                   style={{
-                    borderColor: theme.border,
-                    backgroundColor: theme.cardElevated,
-                    color: theme.text,
+                    borderColor: 'rgba(255, 255, 255, 0.2)',
+                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                    color: '#FFFDF9',
                   }}
                 >
                   {copiedSchedule ? (
-                    <Check size={14} color={theme.accent} />
+                    <Check size={14} color={isGolden ? '#FFD166' : '#E8BE67'} />
                   ) : (
-                    <Share2 size={14} color={theme.accent} />
+                    <Share2 size={14} color={isGolden ? '#FFD166' : '#E8BE67'} />
                   )}
                   <span>{isArabic ? 'نسخ جدول اليوم' : 'Share Schedule'}</span>
                 </button>
@@ -535,10 +541,10 @@ export function AdhanPage() {
                 <button
                   type="button"
                   onClick={() => (isAdhanPlaying ? stopAdhan() : void playMuezzin())}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[42px] px-4 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-transform active:scale-[0.98]"
                   style={{
-                    backgroundColor: theme.accent,
-                    color: activeAccentInk,
+                    backgroundColor: isGolden ? '#F5C451' : '#D4A853',
+                    color: isGolden ? '#0B0A07' : '#173B2D',
                   }}
                 >
                   {isAdhanPlaying ? (
@@ -558,22 +564,16 @@ export function AdhanPage() {
           </div>
 
           {nextPrayer && (
-            <div className="mt-4">
+            <div className="mt-5 relative z-10">
               <div
-                className="w-full h-2 rounded-full overflow-hidden"
-                style={{
-                  backgroundColor: isGolden
-                    ? 'rgba(245, 196, 81, 0.14)'
-                    : isDark
-                      ? 'rgba(255,255,255,0.08)'
-                      : 'rgba(27,67,50,0.1)',
-                }}
+                className="w-full h-1.5 rounded-full overflow-hidden"
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.14)' }}
               >
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{
                     width: `${nextPrayer.progressPercent.toFixed(1)}%`,
-                    backgroundColor: theme.accent,
+                    backgroundColor: isGolden ? '#FFD166' : '#E8BE67',
                   }}
                 />
               </div>
@@ -1136,7 +1136,7 @@ export function AdhanPage() {
               {/* Sunnah & Nighttime Milestones Strip */}
               {scheduleTab !== 'week' && displayedMilestones && (
                 <div
-                  className="pt-3 border-t"
+                  className="pt-3.5 border-t"
                   style={{ borderColor: theme.border }}
                 >
                   <p
@@ -1145,7 +1145,13 @@ export function AdhanPage() {
                   >
                     {isArabic ? 'أوقات السنن وقيام الليل' : 'Sunnah & Night Milestones'}
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div
+                    className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rounded-xl overflow-hidden"
+                    style={{
+                      backgroundColor: theme.cardElevated,
+                      borderColor: theme.border,
+                    }}
+                  >
                     {[
                       {
                         labelAr: 'الإمساك',
@@ -1170,11 +1176,8 @@ export function AdhanPage() {
                     ].map((item) => (
                       <div
                         key={item.labelEn}
-                        className="p-2.5 rounded-xl border text-center"
-                        style={{
-                          backgroundColor: theme.cardElevated,
-                          borderColor: theme.border,
-                        }}
+                        className="py-2.5 px-2 text-center"
+                        style={{ borderColor: theme.border }}
                       >
                         <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                           {isArabic ? item.labelAr : item.labelEn}
@@ -1427,18 +1430,17 @@ export function AdhanPage() {
                 </button>
 
                 {showOffsetControls && (
-                  <div className="mt-2.5 space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
+                  <div className="mt-2 space-y-2.5">
+                    <div
+                      className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl p-2.5"
+                      style={{ backgroundColor: theme.cardElevated }}
+                    >
                       {PRAYER_ORDER.map((key) => {
                         const val = settings.prayerOffsets[key] || 0;
                         return (
                           <div
                             key={key}
-                            className="p-2 rounded-xl border flex items-center justify-between gap-1.5"
-                            style={{
-                              backgroundColor: theme.cardElevated,
-                              borderColor: theme.border,
-                            }}
+                            className="py-1 flex items-center justify-between gap-1.5"
                           >
                             <span className="text-[11px] font-bold truncate" style={{ color: theme.text }}>
                               {isArabic ? PRAYER_META[key].nameAr : PRAYER_META[key].nameEn}
@@ -1570,25 +1572,30 @@ export function AdhanPage() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  {ADHAN_SUNNAH_STEPS.map((step) => (
+                <div className="divide-y" style={{ borderColor: theme.border }}>
+                  {ADHAN_SUNNAH_STEPS.map((step, index) => (
                     <div
                       key={step.id}
-                      className="p-2.5 rounded-xl border"
-                      style={{
-                        backgroundColor: theme.cardElevated,
-                        borderColor: theme.border,
-                      }}
+                      className="py-2.5 first:pt-0.5 last:pb-0.5 flex items-start gap-2.5"
                     >
-                      <p className="text-xs font-extrabold" style={{ color: theme.accent }}>
-                        {isArabic ? step.titleAr : step.titleEn}
-                      </p>
-                      <p
-                        className="text-xs leading-relaxed mt-0.5"
-                        style={{ color: theme.text }}
+                      <span
+                        dir="ltr"
+                        className="text-[11px] font-extrabold tabular-nums mt-0.5 shrink-0"
+                        style={{ color: theme.accent }}
                       >
-                        {isArabic ? step.textAr : step.textEn}
-                      </p>
+                        {index + 1}.
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold" style={{ color: theme.accent }}>
+                          {isArabic ? step.titleAr : step.titleEn}
+                        </p>
+                        <p
+                          className="text-xs leading-relaxed mt-0.5"
+                          style={{ color: theme.text }}
+                        >
+                          {isArabic ? step.textAr : step.textEn}
+                        </p>
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -1,7 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 
 interface PrivacyPolicyPageProps {
   onBack: () => void;

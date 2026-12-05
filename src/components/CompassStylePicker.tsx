@@ -2,7 +2,7 @@ import { Check, X } from 'lucide-react';
 import { ARROW_COLOR_LIST, DIAL_STYLE_LIST } from '@/constants/compassThemes';
 import { useCompassStyleStore } from '@/hooks/useCompassStyleStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 
 interface CompassStylePickerProps {

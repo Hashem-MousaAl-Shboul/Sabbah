@@ -5,7 +5,7 @@ import { RECITER_NAMES } from '@/utils/ttsService';
 import { toArabicDigits } from '@/utils/quranApi';
 import { getSurahByNumber } from '@/utils/quranData';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 
 interface QuranMiniPlayerProps {
   onOpenReader: (surahNumber: number) => void;
@@ -52,16 +52,16 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
       : '#D9E1DC';
 
   return (
-    <div className="fixed bottom-[86px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-[540px]">
+    <div className="fixed bottom-[86px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-[560px]">
       <div
-        className="rounded-2xl shadow-xl border overflow-hidden backdrop-blur-md"
+        className="rounded-[22px] surface-card border overflow-hidden backdrop-blur-md"
         style={{
           backgroundColor: bg,
           borderColor: borderCol,
         }}
       >
         {/* Top thin progress bar */}
-        <div className="w-full h-1 bg-black/20">
+        <div className="w-full h-1 bg-black/15">
           <div
             className="h-full transition-all duration-300"
             style={{
@@ -110,7 +110,7 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
             <button
               type="button"
               onClick={togglePlayPause}
-              className="w-10 h-10 rounded-full flex items-center justify-center hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+              className="w-10 h-10 rounded-xl flex items-center justify-center hover:opacity-90 active:scale-95 transition-all cursor-pointer"
               style={{
                 backgroundColor: isGolden ? '#FFD166' : '#D4A853',
                 color: isGolden ? '#0B0A07' : '#173B2D',
@@ -128,7 +128,7 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
             <button
               type="button"
               onClick={stop}
-              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+              className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
               style={{ color: isGolden ? '#F5C451' : isDark ? '#FFFFFF' : '#5D6F66' }}
               aria-label={t('closePlayer') || 'إغلاق المشغل'}
             >

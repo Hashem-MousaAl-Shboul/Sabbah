@@ -15,7 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { useDialog } from '@/hooks/useDialog';
 import {
   LEADERBOARD_LIMITS,

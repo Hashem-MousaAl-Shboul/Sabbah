@@ -1,19 +1,15 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import i18n, { AVAILABLE_LANGUAGES, getCurrentLanguage, isRTL as checkRTL } from '@/constants/translations';
+import React, { useCallback, useEffect, useState } from 'react';
+import i18n, {
+  AVAILABLE_LANGUAGES,
+  ensureLocaleLoaded,
+  getCurrentLanguage,
+  isRTL as checkRTL,
+  normalizeLanguageCode,
+} from '@/constants/translations';
+import { LanguageContext } from '@/hooks/useLanguageStore';
 import { storage } from '@/utils/storage';
 
 const LANGUAGE_KEY = 'app_language';
-
-interface LanguageContextValue {
-  currentLanguage: string;
-  isRTL: boolean;
-  isLoaded: boolean;
-  changeLanguage: (languageCode: string) => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
-  availableLanguages: typeof AVAILABLE_LANGUAGES;
-}
-
-const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 function applyDocumentDirection(lang: string) {
   if (typeof document === 'undefined') return;
@@ -30,17 +26,31 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
     return getCurrentLanguage();
   });
+  const [localeRevision, setLocaleRevision] = useState(0);
 
   useEffect(() => {
     applyDocumentDirection(currentLanguage);
+    let cancelled = false;
+    void ensureLocaleLoaded(currentLanguage).then((loadedNow) => {
+      if (!cancelled && loadedNow) {
+        setLocaleRevision((r) => r + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [currentLanguage]);
 
   const changeLanguage = useCallback((languageCode: string) => {
-    i18n.locale = languageCode;
-    storage.setItem(LANGUAGE_KEY, languageCode);
-    const normalized = getCurrentLanguage();
-    setCurrentLanguage(normalized);
-    applyDocumentDirection(normalized);
+    const normalized = normalizeLanguageCode(languageCode);
+    storage.setItem(LANGUAGE_KEY, normalized);
+
+    void ensureLocaleLoaded(normalized).then(() => {
+      i18n.locale = normalized;
+      setCurrentLanguage(normalized);
+      setLocaleRevision((r) => r + 1);
+      applyDocumentDirection(normalized);
+    });
   }, []);
 
   const t = useCallback(
@@ -53,7 +63,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentLanguage]
+    [currentLanguage, localeRevision]
   );
 
   const rtl = ['ar', 'ur'].includes(currentLanguage) || checkRTL();
@@ -72,12 +82,4 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       {children}
     </LanguageContext.Provider>
   );
-}
-
-export function useLanguageStore(): LanguageContextValue {
-  const ctx = useContext(LanguageContext);
-  if (!ctx) {
-    throw new Error('useLanguageStore must be used inside LanguageProvider');
-  }
-  return ctx;
 }

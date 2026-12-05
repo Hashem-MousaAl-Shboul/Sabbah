@@ -15,7 +15,7 @@ import {
   type DhikrLibraryCategoryId,
   type DhikrPresetItem,
 } from '@/constants/dhikr';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 import type { Dhikr } from '@/types';
 

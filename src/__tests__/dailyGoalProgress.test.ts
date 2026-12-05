@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDailyGoalMetrics } from '@/components/DailyGoalProgressRing';
+import { computeDailyGoalMetrics } from '@/utils/dailyGoal';
 
 describe('Daily Goal Circular Progress Ring Metrics', () => {
   it('computes partial progress ratio, percentage, and remaining count accurately', () => {

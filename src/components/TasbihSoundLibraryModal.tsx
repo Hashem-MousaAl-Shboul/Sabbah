@@ -13,7 +13,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 import {
   TASBIH_SOUND_LIBRARY,

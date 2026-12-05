@@ -3,7 +3,7 @@ import { Bookmark, Check, Copy, Play, Volume2 } from 'lucide-react';
 import { IslamicStarEmblem } from '@/components/IslamicStarEmblem';
 import { cleanSurahName, toArabicDigits, type Verse } from '@/utils/quranApi';
 import { getSurahByNumber, getSurahTypeLabel } from '@/utils/quranData';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import type { ReaderDisplayMode } from '@/hooks/useQuranStore';
 
 interface FullSurahDisplayProps {
@@ -121,7 +121,7 @@ export function FullSurahDisplay({
 
   return (
     <div
-      className="w-full rounded-[22px] px-4 py-5 sm:p-8 shadow-sm border space-y-7"
+      className="w-full rounded-[26px] px-4 py-6 sm:p-9 surface-card border space-y-7"
       style={{
         backgroundColor: surfaceBg,
         borderColor: borderCol,
@@ -146,17 +146,17 @@ export function FullSurahDisplay({
             {/* Ornamental Surah Banner when starting a Surah, or compact header mid-Surah */}
             {startsAtFirstAyah ? (
               <div
-                className="rounded-2xl border px-4 py-3 mb-5 flex items-center justify-between gap-3"
+                className="rounded-2xl border-y px-4 py-3.5 mb-5 flex items-center justify-between gap-3"
                 style={{
                   backgroundColor: bannerBg,
                   borderColor: dividerCol,
                 }}
               >
-                <IslamicStarEmblem size={32} accent={markerCol} variant="ornament" />
+                <IslamicStarEmblem size={30} accent={markerCol} variant="ornament" />
 
                 <div className="text-center min-w-0 flex-1">
                   <h2
-                    className="font-quran text-xl sm:text-2xl font-bold truncate"
+                    className="font-quran text-2xl sm:text-[26px] font-bold truncate"
                     style={{ color: theme.isGolden ? markerCol : textCol }}
                   >
                     سورة {segment.surahName}
@@ -172,7 +172,7 @@ export function FullSurahDisplay({
                   )}
                 </div>
 
-                <IslamicStarEmblem size={32} accent={markerCol} variant="ornament" />
+                <IslamicStarEmblem size={30} accent={markerCol} variant="ornament" />
               </div>
             ) : (
               <div
@@ -333,12 +333,10 @@ export function FullSurahDisplay({
                           </span>
                           {isActiveRecited && (
                             <span
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold"
-                              style={{
-                                backgroundColor: dividerCol,
-                                color: markerCol,
-                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold"
+                              style={{ color: markerCol }}
                             >
+                              <span>·</span>
                               <Volume2
                                 size={12}
                                 strokeWidth={2.3}

@@ -1,12 +1,4 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_PRAYER_OFFSETS,
   HIGH_LATITUDE_OPTIONS,
@@ -27,6 +19,12 @@ import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
 import {
+  AdhanContext,
+  type AdhanDayTimings,
+  type AdhanSettings,
+  type NextPrayerInfo,
+} from '@/hooks/useAdhanStore';
+import {
   adhanAudioService,
   type AdhanAudioSnapshot,
   type MuezzinId,
@@ -38,7 +36,6 @@ import {
   computeSunnahMilestones,
   getNowInTimezone,
   resolveTimezoneOffsetHours,
-  type ComputedDayTimings,
   type SunnahMilestones,
 } from '@/utils/prayerTimesCalculator';
 import { isValidCoordinates, type Coordinates } from '@/utils/qiblaUtils';
@@ -54,23 +51,6 @@ const ADHAN_SETTINGS_KEY = 'adhan_settings_v1';
 const TIMINGS_CACHE_KEY = 'adhan_timings_cache_v1';
 const FIRED_ALERTS_KEY = 'adhan_fired_alerts_v1';
 const COMPLETED_PRAYERS_KEY = 'adhan_completed_prayers_v1';
-
-export interface AdhanSettings {
-  calculationMethod: CalculationMethodId;
-  asrSchool: AsrSchoolId;
-  highLatitudeRule: HighLatitudeRule;
-  timeFormat: '12h' | '24h';
-  muezzinId: MuezzinId;
-  fajrMuezzinId: MuezzinId;
-  useSeparateFajrAdhan: boolean;
-  favoriteMuezzins: MuezzinId[];
-  volume: number;
-  autoPlayAdhan: boolean;
-  notificationsEnabled: boolean;
-  preAdhanOffsetMin: 0 | 5 | 10 | 15;
-  enabledPrayers: Record<PrayerKey, boolean>;
-  prayerOffsets: Record<PrayerKey, number>;
-}
 
 const DEFAULT_ADHAN_SETTINGS: AdhanSettings = {
   calculationMethod: 4,
@@ -96,17 +76,6 @@ const DEFAULT_ADHAN_SETTINGS: AdhanSettings = {
   prayerOffsets: { ...DEFAULT_PRAYER_OFFSETS },
 };
 
-export type AdhanDayTimings = ComputedDayTimings;
-
-export interface NextPrayerInfo {
-  key: PrayerKey;
-  time24: string;
-  isTomorrow: boolean;
-  remainingSeconds: number;
-  formattedCountdown: string;
-  progressPercent: number;
-}
-
 interface SavedLocationPayload {
   coords: Coordinates;
   presetId?: string | null;
@@ -122,52 +91,6 @@ const EMPTY_COMPLETED_PRAYERS: Record<ObligatoryPrayerKey, boolean> = {
   maghrib: false,
   isha: false,
 };
-
-interface AdhanContextValue {
-  settings: AdhanSettings;
-  location: Coordinates;
-  selectedPresetId: string | null;
-  cityNameAr: string | null;
-  cityNameEn: string | null;
-  isLoadingLocation: boolean;
-  todayTimings: AdhanDayTimings | null;
-  tomorrowTimings: AdhanDayTimings | null;
-  tomorrowFajr: string | null;
-  weekTimings: AdhanDayTimings[];
-  sunnahMilestones: SunnahMilestones | null;
-  loadingTimings: boolean;
-  timingsError: boolean;
-  isUsingOfflineCalc: boolean;
-  nextPrayer: NextPrayerInfo | null;
-  completedPrayersToday: Record<ObligatoryPrayerKey, boolean>;
-  completedPrayerCount: number;
-  isAdhanPlaying: boolean;
-  isAdhanPaused: boolean;
-  isAdhanLoading: boolean;
-  playingMuezzinId: MuezzinId | null;
-  adhanCurrentTime: number;
-  adhanDuration: number;
-  usedFallbackChime: boolean;
-  updateSettings: (partial: Partial<AdhanSettings>) => void;
-  updatePrayerOffset: (key: PrayerKey, deltaOrValue: number, mode?: 'delta' | 'set') => void;
-  resetPrayerOffsets: () => void;
-  togglePrayerAlert: (key: PrayerKey) => void;
-  togglePrayerCompleted: (key: ObligatoryPrayerKey) => void;
-  toggleFavoriteMuezzin: (id: MuezzinId) => void;
-  selectCityPreset: (preset: CityPreset) => void;
-  setCustomCoordinates: (coords: Coordinates, label?: string) => boolean;
-  requestLocation: () => void;
-  refreshTimings: () => void;
-  testAdhanAlert: () => Promise<void>;
-  playMuezzin: (muezzinId?: MuezzinId) => Promise<void>;
-  toggleMuezzinPlayback: (muezzinId?: MuezzinId) => Promise<void>;
-  pauseAdhan: () => void;
-  resumeAdhan: () => Promise<void>;
-  seekAdhan: (seconds: number) => void;
-  stopAdhan: () => void;
-}
-
-const AdhanContext = createContext<AdhanContextValue | null>(null);
 
 function loadAdhanSettings(): AdhanSettings {
   const raw = storage.getItem(ADHAN_SETTINGS_KEY);
@@ -232,7 +155,7 @@ function loadSavedLocation(): SavedLocationPayload {
   if (existing) {
     return existing;
   }
-  const fallbackPreset = QIBLA_CITY_PRESETS[0]; // Makkah default
+  const fallbackPreset = QIBLA_CITY_PRESETS[0];
   return {
     coords: fallbackPreset.coords,
     presetId: fallbackPreset.id,
@@ -461,7 +384,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Listen to live location updates broadcast by Qibla screen
   useEffect(() => {
     const handleLocationSync = (e: Event) => {
       const detail = (e as CustomEvent<{ payload: SharedLocationPayload; originId: string }>).detail;
@@ -483,7 +405,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Live 1-second clock + midnight rollover detection
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = new Date();
@@ -499,7 +420,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(id);
   }, []);
 
-  // Load prayer times for today + tomorrow (with instant offline astronomical calculation!)
   useEffect(() => {
     let cancelled = false;
     const todayDate = new Date();
@@ -519,7 +439,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       setRawTomorrowTimings(cached.tomorrow);
       setTimingsError(false);
     } else {
-      // Immediately populate offline astronomical timings so screen is never empty
       const approxToday = computeLocalPrayerTimings(
         todayDate,
         location,
@@ -568,7 +487,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
         });
       } catch {
         if (!cancelled) {
-          // Keep offline astronomical calculation visible; only note network fallback
           setTimingsError(!cached);
         }
       } finally {
@@ -622,7 +540,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
 
   const tomorrowFajr = tomorrowTimings?.timings.fajr ?? todayTimings?.timings.fajr ?? null;
 
-  // 7-day rolling schedule (Day 0 uses synced today, Day 1 uses tomorrow, Days 2-6 computed with matched timezone)
   const weekTimings = useMemo<AdhanDayTimings[]>(() => {
     const days: AdhanDayTimings[] = [];
     const baseNow = new Date();
@@ -941,7 +858,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     adhanAudioService.stop();
   }, [appSettings.vibration]);
 
-  // Compute Next Prayer + Live Countdown + Interval Progress (timezone-aware for selected city!)
   const nextPrayer = useMemo<NextPrayerInfo | null>(() => {
     if (!todayTimings) return null;
     const cityClock = getNowInTimezone(nowMs, todayTimings.timezone);
@@ -978,7 +894,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    // After Isha -> countdown to tomorrow's Fajr
     const fajrStr = tomorrowFajr || todayTimings.timings.fajr;
     const fajrMins = parseHHMMToMinutes(fajrStr) ?? 300;
     const ishaSec = todayEvents[todayEvents.length - 1].sec;
@@ -1016,7 +931,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     await playMuezzin(settings.muezzinId);
   }, [appSettings.vibration, isArabic, nextPrayer, playMuezzin, settings.muezzinId, showToast, t]);
 
-  // Global background Adhan scheduler (fires accurately even when user is on other tabs)
   useEffect(() => {
     if (!settings.notificationsEnabled || !todayTimings) return;
     const cityClock = getNowInTimezone(nowMs, todayTimings.timezone);
@@ -1030,7 +944,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       if (mins === null) continue;
 
       const triggerSec = mins * 60 - offsetSec;
-      // Fire within [triggerSec, triggerSec + 60) once per day
       if (currentSeconds >= triggerSec && currentSeconds < triggerSec + 60) {
         const alertId = `${cityClock.dateKey}_${key}_${settings.preAdhanOffsetMin}`;
         if (hasFiredAlert(alertId)) continue;
@@ -1141,12 +1054,4 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AdhanContext.Provider>
   );
-}
-
-export function useAdhanStore(): AdhanContextValue {
-  const ctx = useContext(AdhanContext);
-  if (!ctx) {
-    throw new Error('useAdhanStore must be used inside AdhanProvider');
-  }
-  return ctx;
 }

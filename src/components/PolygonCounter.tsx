@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Colors } from '@/constants/colors';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 
 interface PolygonCounterProps {
   count: number;

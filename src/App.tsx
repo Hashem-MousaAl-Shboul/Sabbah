@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { AppProviders } from '@/components/AppProviders';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ThemedBackground } from '@/components/ThemedBackground';
@@ -12,39 +12,29 @@ import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
 import { useAdhanStore } from '@/hooks/useAdhanStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import {
   checkAndTriggerScheduledReminders,
   getMsUntilNextLocalTime,
 } from '@/utils/notificationService';
 
-const AdhkarPage = lazy(() =>
-  import('@/pages/AdhkarPage').then((m) => ({ default: m.AdhkarPage }))
+import { lazyNamed } from '@/utils/lazyImport';
+
+const AdhkarPage = lazyNamed(() => import('@/pages/AdhkarPage'), 'AdhkarPage');
+const AdhanPage = lazyNamed(() => import('@/pages/AdhanPage'), 'AdhanPage');
+const QiblaPage = lazyNamed(() => import('@/pages/QiblaPage'), 'QiblaPage');
+const QuranPage = lazyNamed(() => import('@/pages/QuranPage'), 'QuranPage');
+const QuranReaderPage = lazyNamed(
+  () => import('@/pages/QuranReaderPage'),
+  'QuranReaderPage'
 );
-const AdhanPage = lazy(() =>
-  import('@/pages/AdhanPage').then((m) => ({ default: m.AdhanPage }))
+const SettingsPage = lazyNamed(() => import('@/pages/SettingsPage'), 'SettingsPage');
+const StatisticsPage = lazyNamed(() => import('@/pages/StatisticsPage'), 'StatisticsPage');
+const PrivacyPolicyPage = lazyNamed(
+  () => import('@/pages/PrivacyPolicyPage'),
+  'PrivacyPolicyPage'
 );
-const QiblaPage = lazy(() =>
-  import('@/pages/QiblaPage').then((m) => ({ default: m.QiblaPage }))
-);
-const QuranPage = lazy(() =>
-  import('@/pages/QuranPage').then((m) => ({ default: m.QuranPage }))
-);
-const QuranReaderPage = lazy(() =>
-  import('@/pages/QuranReaderPage').then((m) => ({ default: m.QuranReaderPage }))
-);
-const SettingsPage = lazy(() =>
-  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
-);
-const StatisticsPage = lazy(() =>
-  import('@/pages/StatisticsPage').then((m) => ({ default: m.StatisticsPage }))
-);
-const PrivacyPolicyPage = lazy(() =>
-  import('@/pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
-);
-const TermsOfUsePage = lazy(() =>
-  import('@/pages/TermsOfUsePage').then((m) => ({ default: m.TermsOfUsePage }))
-);
+const TermsOfUsePage = lazyNamed(() => import('@/pages/TermsOfUsePage'), 'TermsOfUsePage');
 
 type SubView =
   | { type: 'tabs' }
@@ -141,7 +131,7 @@ function AppShell() {
   const [activeTab, setActiveTab] = useState<TabRoute>(initialRoute.tab ?? 'tasbih');
   const [subView, setSubView] = useState<SubView>(initialRoute.subView);
   const { settings, stats, getTodayStats } = useTasbihStore();
-  useFirestoreDailyStats({ localStats: stats, autoSync: true });
+  const { user: authUser } = useFirestoreDailyStats({ localStats: stats, autoSync: true });
   const { t, currentLanguage } = useLanguageStore();
   const { showToast } = useDialog();
   const { currentSurah } = useQuranAudio();
@@ -384,6 +374,7 @@ function AppShell() {
               <OptimizedTabBar
                 activeTab={activeTab}
                 onSelectTab={(tab) => navigateTo(tab, { type: 'tabs' })}
+                profilePhotoURL={authUser?.photoURL ?? null}
               />
             </>
           )}

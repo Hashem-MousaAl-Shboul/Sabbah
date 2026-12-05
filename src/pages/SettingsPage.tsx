@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { Suspense, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   BarChart3,
   BellOff,
@@ -10,6 +10,7 @@ import {
   Compass,
   Download,
   FileText,
+  Flame,
   Globe,
   MessageCircle,
   Moon,
@@ -24,6 +25,7 @@ import {
   Sunrise,
   Trash2,
   Upload,
+  User,
   Volume2,
 } from 'lucide-react';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
@@ -31,9 +33,12 @@ import { ColorThemePicker } from '@/components/ColorThemePicker';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { CompassStylePicker } from '@/components/CompassStylePicker';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
+import { useTasbihLeaderboard } from '@/hooks/useTasbihLeaderboard';
+import { useTasbihUsers } from '@/hooks/useTasbihUsers';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
-import { useTheme, type ThemeMode } from '@/theme/ThemeProvider';
+import type { ThemeMode } from '@/theme/themeTokens';
+import { useTheme } from '@/theme/useTheme';
 import { useAdhkarCountsStore } from '@/hooks/useAdhkarCountsStore';
 import { APP_VERSION, getWhatsAppUrl, shareApp } from '@/utils/globalUtils';
 import { hapticService, type HapticIntensity } from '@/utils/hapticService';
@@ -45,6 +50,14 @@ import {
   sendAppNotification,
   type BrowserNotificationPermission,
 } from '@/utils/notificationService';
+
+import { TasbihProfileModal } from '@/components/TasbihProfileModal';
+import { lazyNamed } from '@/utils/lazyImport';
+
+const TasbihLeaderboardModal = lazyNamed(
+  () => import('@/components/TasbihLeaderboardModal'),
+  'TasbihLeaderboardModal'
+);
 
 interface SettingsPageProps {
   onOpenStatistics: () => void;
@@ -67,6 +80,9 @@ export function SettingsPage({
     resetAllData,
     rollbackLastSnapshot,
     importBackupData,
+    getTodayStats,
+    getTotalCount,
+    getStreak,
   } = useTasbihStore();
   const { resetAllAdhkarCounts } = useAdhkarCountsStore();
   const { t, currentLanguage, availableLanguages, isRTL } = useLanguageStore();
@@ -76,10 +92,36 @@ export function SettingsPage({
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [showCompassPicker, setShowCompassPicker] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [profilePhotoError, setProfilePhotoError] = useState(false);
   const [notifPermission, setNotifPermission] = useState<BrowserNotificationPermission>(() =>
     getNotificationPermission()
   );
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  const todayStats = getTodayStats();
+  const totalCount = getTotalCount();
+  const streak = getStreak();
+  const tasbihUsers = useTasbihUsers(totalCount, todayStats.count);
+  const leaderboard = useTasbihLeaderboard({
+    totalCount,
+    todayCount: todayStats.count,
+    todayDate: todayStats.date,
+    streak,
+  });
+
+  useEffect(() => {
+    setProfilePhotoError(false);
+  }, [leaderboard.user?.photoURL]);
+
+  const profileDisplayName =
+    tasbihUsers.users.length > 1
+      ? tasbihUsers.activeUser.name
+      : leaderboard.myEntry?.displayName ||
+        (tasbihUsers.activeUser.id === 'primary-user' && leaderboard.user?.displayName
+          ? leaderboard.user.displayName
+          : tasbihUsers.activeUser.name);
 
   const isGolden = theme.isGolden;
   const cardBg = theme.card;
@@ -411,6 +453,88 @@ export function SettingsPage({
       />
 
       <main className="w-full max-w-[1040px] mx-auto px-4 flex-1 flex flex-col gap-5">
+        {/* User Profile Hero Card */}
+        <section>
+          <p className="text-xs font-extrabold px-1 mb-2" style={{ color: theme.textSecondary }}>
+            {isArabic ? 'الملف الشخصي' : 'Profile'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (settings.vibration) {
+                hapticService.trigger('select');
+              }
+              setShowProfileModal(true);
+            }}
+            className="w-full rounded-3xl border p-4 sm:p-5 flex items-center justify-between gap-4 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer surface-card"
+            style={{ backgroundColor: cardBg, borderColor: theme.border }}
+            aria-label={isArabic ? 'فتح الملف الشخصي' : 'Open profile'}
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              <div
+                className="w-14 h-14 rounded-2xl border flex items-center justify-center overflow-hidden shrink-0"
+                style={{
+                  backgroundColor: isGolden
+                    ? 'rgba(245, 196, 81, 0.16)'
+                    : 'rgba(212, 168, 83, 0.14)',
+                  borderColor: leaderboard.user ? theme.accent : theme.border,
+                  color: theme.accent,
+                }}
+              >
+                {leaderboard.user?.photoURL && !profilePhotoError ? (
+                  <img
+                    src={leaderboard.user.photoURL}
+                    alt={profileDisplayName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setProfilePhotoError(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User size={24} />
+                )}
+              </div>
+
+              <div className="text-start min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <p className="text-base font-extrabold truncate" style={{ color: theme.text }}>
+                    {profileDisplayName}
+                  </p>
+                  {leaderboard.myRank !== null && (
+                    <span
+                      className="text-xs font-extrabold tabular-nums"
+                      style={{ color: theme.accent }}
+                    >
+                      · {isArabic ? `المرتبة #${leaderboard.myRank}` : `Rank #${leaderboard.myRank}`}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs truncate mt-0.5" style={{ color: theme.textSecondary }}>
+                  {leaderboard.user?.email
+                    ? leaderboard.user.email
+                    : isArabic
+                      ? 'الهدف اليومي، السحابة، وإنجازات الذكر'
+                      : 'Daily goal, cloud sync & dhikr milestones'}
+                </p>
+                <div
+                  className="flex items-center gap-2.5 mt-1.5 text-[11px] font-bold tabular-nums"
+                  style={{ color: theme.textSecondary }}
+                >
+                  <span>
+                    {isArabic ? 'اليوم:' : 'Today:'} {todayStats.count}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Flame size={12} className="text-amber-500" />
+                    {streak} {t('days') || 'يوم'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <ChevronIcon size={18} color={theme.textSecondary} className="shrink-0" />
+          </button>
+        </section>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
           <div className="flex flex-col gap-5">
         {/* Appearance Section */}
@@ -692,10 +816,9 @@ export function SettingsPage({
                 );
                 return (
                   <div
-                    className="rounded-xl p-3 border flex flex-col gap-3"
+                    className="rounded-xl p-3.5 flex flex-col gap-3"
                     style={{
                       backgroundColor: theme.cardElevated,
-                      borderColor: theme.border,
                     }}
                   >
                     {/* Per-count haptic feedback toggle */}
@@ -939,17 +1062,7 @@ export function SettingsPage({
                     title={t('sendTestNotification') || 'إرسال إشعار تجريبي'}
                   >
                     {settings.notifications ? (
-                      <>
-                        <BellRing size={19} strokeWidth={2.2} />
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full"
-                          style={{
-                            backgroundColor: isGolden ? '#FFD166' : '#2D8B6F',
-                            boxShadow: `0 0 0 2px ${cardBg}`,
-                          }}
-                        />
-                      </>
+                      <BellRing size={19} strokeWidth={2.2} />
                     ) : (
                       <BellOff size={18} strokeWidth={2} />
                     )}
@@ -996,10 +1109,9 @@ export function SettingsPage({
 
               {settings.notifications && (
                 <div
-                  className="rounded-xl p-3 border flex flex-col gap-2.5"
+                  className="rounded-xl p-3.5 flex flex-col gap-2.5"
                   style={{
                     backgroundColor: theme.cardElevated,
-                    borderColor: theme.border,
                   }}
                 >
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1147,10 +1259,9 @@ export function SettingsPage({
 
               {(settings.dailyTasbihReminderEnabled ?? true) && (
                 <div
-                  className="rounded-xl p-3 border flex flex-col gap-3"
+                  className="rounded-xl p-3.5 flex flex-col gap-3"
                   style={{
                     backgroundColor: theme.cardElevated,
-                    borderColor: theme.border,
                   }}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
@@ -1489,6 +1600,80 @@ export function SettingsPage({
       <ColorThemePicker visible={showThemePicker} onClose={() => setShowThemePicker(false)} />
       <LanguagePicker visible={showLangPicker} onClose={() => setShowLangPicker(false)} />
       <CompassStylePicker visible={showCompassPicker} onClose={() => setShowCompassPicker(false)} />
+
+      {showProfileModal && (
+        <TasbihProfileModal
+          open={showProfileModal}
+          onClose={() => setShowProfileModal(false)}
+          isArabic={isArabic}
+          user={leaderboard.user}
+          authReady={leaderboard.authReady}
+          myEntry={leaderboard.myEntry}
+          myRank={leaderboard.myRank}
+          isSyncing={leaderboard.isSyncing}
+          isSigningIn={leaderboard.isSigningIn}
+          currentLocalDate={leaderboard.currentLocalDate}
+          todayCount={todayStats.count}
+          todayCompleted={todayStats.dhikrCompleted}
+          totalCount={totalCount}
+          streak={streak}
+          dailyGoal={settings.dailyGoal || 100}
+          localUsers={tasbihUsers.users}
+          activeLocalUser={tasbihUsers.activeUser}
+          onUpdateDailyGoal={(nextGoal) => updateSettings({ dailyGoal: nextGoal })}
+          onRenameLocalUser={tasbihUsers.renameUser}
+          onAddLocalUser={tasbihUsers.addUser}
+          onSwitchLocalUser={tasbihUsers.switchUser}
+          onSignIn={leaderboard.signInWithGoogle}
+          onSwitchGoogleAccount={leaderboard.switchGoogleAccount}
+          onSignOut={leaderboard.signOutUser}
+          onSyncNow={leaderboard.syncScore}
+          onUpdateDisplayName={leaderboard.updateDisplayName}
+          onOpenStatistics={onOpenStatistics}
+          onOpenLeaderboard={() => {
+            setShowLeaderboardModal(true);
+            if (leaderboard.user) {
+              void leaderboard.syncScore().catch(() => {});
+            }
+          }}
+        />
+      )}
+
+      <Suspense fallback={null}>
+        {showLeaderboardModal && (
+          <TasbihLeaderboardModal
+            open={showLeaderboardModal}
+            onClose={() => setShowLeaderboardModal(false)}
+            user={leaderboard.user}
+            authReady={leaderboard.authReady}
+            entries={leaderboard.entries}
+            myEntry={leaderboard.myEntry}
+            myRank={leaderboard.myRank}
+            cloudActiveTodayCount={leaderboard.cloudActiveTodayCount}
+            cloudTotalTasbih={leaderboard.cloudTotalTasbih}
+            isLoading={leaderboard.isLoading}
+            isSyncing={leaderboard.isSyncing}
+            isSigningIn={leaderboard.isSigningIn}
+            errorMessage={leaderboard.errorMessage}
+            currentLocalDate={leaderboard.currentLocalDate}
+            localTotalCount={totalCount}
+            localTodayCount={todayStats.count}
+            localStreak={streak}
+            localUsers={tasbihUsers.users}
+            activeLocalUserId={tasbihUsers.activeUserId}
+            onAddLocalUser={tasbihUsers.addUser}
+            onSwitchLocalUser={tasbihUsers.switchUser}
+            onRemoveLocalUser={tasbihUsers.removeUser}
+            getSortedEntries={leaderboard.getSortedEntries}
+            onSignIn={leaderboard.signInWithGoogle}
+            onSwitchGoogleAccount={leaderboard.switchGoogleAccount}
+            onSignOut={leaderboard.signOutUser}
+            onSyncNow={leaderboard.syncScore}
+            onUpdateDisplayName={leaderboard.updateDisplayName}
+            onLeaveLeaderboard={leaderboard.leaveLeaderboard}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

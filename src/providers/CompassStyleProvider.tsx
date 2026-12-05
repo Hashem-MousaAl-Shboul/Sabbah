@@ -1,10 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ARROW_COLORS,
   DIAL_STYLES,
   type ArrowColorId,
   type DialStyleId,
 } from '@/constants/compassThemes';
+import { CompassStyleContext } from '@/hooks/useCompassStyleStore';
 import { storage } from '@/utils/storage';
 
 const STORAGE_KEY = 'compass_style_prefs';
@@ -18,15 +19,6 @@ const DEFAULT_PREFS: CompassStylePrefs = {
   dialStyle: 'classic',
   arrowColor: 'gold',
 };
-
-interface CompassStyleContextValue {
-  dialStyle: DialStyleId;
-  arrowColor: ArrowColorId;
-  setDialStyle: (style: DialStyleId) => void;
-  setArrowColor: (color: ArrowColorId) => void;
-}
-
-const CompassStyleContext = createContext<CompassStyleContextValue | null>(null);
 
 export function CompassStyleProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefs] = useState<CompassStylePrefs>(() => {
@@ -73,12 +65,4 @@ export function CompassStyleProvider({ children }: { children: React.ReactNode }
       {children}
     </CompassStyleContext.Provider>
   );
-}
-
-export function useCompassStyleStore(): CompassStyleContextValue {
-  const ctx = useContext(CompassStyleContext);
-  if (!ctx) {
-    throw new Error('useCompassStyleStore must be used inside CompassStyleProvider');
-  }
-  return ctx;
 }

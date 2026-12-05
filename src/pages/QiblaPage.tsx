@@ -28,7 +28,7 @@ import {
   type Coordinates,
 } from '@/utils/qiblaUtils';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 
 const DIAL_SIZE = 280;
@@ -349,15 +349,15 @@ export function QiblaPage() {
               hapticService.trigger('select');
               setShowInfoModal(true);
             }}
-            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
             style={{
               backgroundColor: isGolden
-                ? 'rgba(245, 196, 81, 0.16)'
+                ? 'rgba(245, 196, 81, 0.14)'
                 : isDark
-                  ? 'rgba(255,255,255,0.08)'
-                  : 'rgba(27,67,50,0.08)',
+                  ? 'rgba(255,255,255,0.06)'
+                  : 'rgba(27,67,50,0.06)',
               color: isGolden ? '#FFD166' : isDark ? '#FFFFFF' : '#1B4332',
-              border: isGolden ? '1px solid rgba(245, 196, 81, 0.45)' : undefined,
+              borderColor: isGolden ? 'rgba(245, 196, 81, 0.45)' : theme.border,
             }}
             aria-label={t('qiblaInfoTitle') || 'معلومات البوصلة'}
           >
@@ -371,7 +371,7 @@ export function QiblaPage() {
               hapticService.trigger('select');
               setShowStylePicker(true);
             }}
-            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+            className="w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
             style={{
               backgroundColor: isGolden ? '#F5C451' : '#D4A853',
               color: isGolden ? '#0B0A07' : '#173B2D',
@@ -390,7 +390,7 @@ export function QiblaPage() {
           <div className="lg:col-span-6 flex flex-col gap-4">
             {/* Location Preset & GPS Strip */}
             <section
-              className="rounded-2xl p-3.5 border"
+              className="rounded-2xl p-4 border surface-card"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
@@ -589,13 +589,13 @@ export function QiblaPage() {
 
             {/* Alignment & Accuracy Status */}
             <div
-              className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border transition-colors"
+              className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border surface-card transition-colors"
               style={
                 isAligned
                   ? {
                       backgroundColor: isGolden
-                        ? 'rgba(245, 196, 81, 0.18)'
-                        : 'rgba(45, 139, 111, 0.15)',
+                        ? 'rgba(245, 196, 81, 0.16)'
+                        : 'rgba(45, 139, 111, 0.14)',
                       borderColor: isGolden ? '#FFD166' : '#2D8B6F',
                       color: isGolden ? '#FFD166' : '#2D8B6F',
                     }
@@ -606,7 +606,7 @@ export function QiblaPage() {
                     }
               }
             >
-              <div className="flex items-center gap-2 text-xs font-bold min-w-0">
+              <div className="flex items-center gap-2.5 text-xs font-extrabold min-w-0">
                 {isAligned ? (
                   <CheckCircle2 size={18} className="shrink-0" />
                 ) : (
@@ -614,7 +614,7 @@ export function QiblaPage() {
                 )}
                 <span className="truncate">{turnGuidance}</span>
               </div>
-              <span className="text-[11px] font-semibold opacity-85 whitespace-nowrap shrink-0 tabular-nums">
+              <span className="text-[11px] font-bold opacity-85 whitespace-nowrap shrink-0 tabular-nums">
                 {hasOrientationSensor
                   ? accuracyLabel
                   : isArabicUi
@@ -624,13 +624,26 @@ export function QiblaPage() {
             </div>
 
             {/* SVG Qibla Compass Dial */}
-            <section className="flex flex-col items-center justify-center py-1">
-              <div className="relative w-[280px] h-[280px] flex items-center justify-center">
+            <section className="flex flex-col items-center justify-center py-2">
+              <div className="relative w-[296px] h-[296px] flex items-center justify-center">
+                {/* Ambient Halo behind Compass */}
+                <div
+                  className="absolute inset-2 rounded-full pointer-events-none transition-all duration-500"
+                  style={{
+                    background: isAligned
+                      ? isGolden
+                        ? 'radial-gradient(circle, rgba(245, 196, 81, 0.24) 0%, transparent 72%)'
+                        : 'radial-gradient(circle, rgba(45, 139, 111, 0.22) 0%, transparent 72%)'
+                      : isDark || isGolden
+                        ? 'radial-gradient(circle, rgba(212, 168, 83, 0.10) 0%, transparent 72%)'
+                        : 'radial-gradient(circle, rgba(27, 67, 50, 0.08) 0%, transparent 72%)',
+                  }}
+                />
                 <svg
                   width={DIAL_SIZE}
                   height={DIAL_SIZE}
                   viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
-                  className="drop-shadow-xl"
+                  className="drop-shadow-xl relative z-10"
                   role="img"
                   aria-label={
                     isArabicUi
@@ -969,54 +982,54 @@ export function QiblaPage() {
           {/* Right Column: Bearing Metrics + Exact Makkah Coordinates & True Vector Map + Prayer Times */}
           <div className="lg:col-span-6 flex flex-col gap-4">
             {/* Key Qibla Metrics */}
-            <section className="grid grid-cols-2 gap-3">
+            <section className="grid grid-cols-2 gap-3.5">
               <div
-                className="rounded-2xl p-4 border text-center"
+                className="rounded-2xl p-4 sm:p-5 border text-center surface-card"
                 style={{
                   backgroundColor: theme.card,
                   borderColor: theme.border,
                 }}
               >
-                <p className="text-xs font-semibold mb-1" style={{ color: theme.textSecondary }}>
+                <p className="text-xs font-bold mb-1.5" style={{ color: theme.textSecondary }}>
                   {t('qiblaDirection') || 'اتجاه القبلة'}
                 </p>
                 <p
                   dir="ltr"
-                  className="text-2xl font-extrabold tabular-nums"
+                  className="text-3xl font-extrabold tabular-nums tracking-tight"
                   style={{ color: theme.accent }}
                 >
                   {qiblaBearing.toFixed(1)}°
                 </p>
-                <p className="text-[11px] font-bold mt-0.5" style={{ color: theme.textSecondary }}>
+                <p className="text-[11px] font-bold mt-1" style={{ color: theme.textSecondary }}>
                   {cardinalQiblaLabel}
                 </p>
               </div>
 
               <div
-                className="rounded-2xl p-4 border text-center"
+                className="rounded-2xl p-4 sm:p-5 border text-center surface-card"
                 style={{
                   backgroundColor: theme.card,
                   borderColor: theme.border,
                 }}
               >
-                <p className="text-xs font-semibold mb-1" style={{ color: theme.textSecondary }}>
+                <p className="text-xs font-bold mb-1.5" style={{ color: theme.textSecondary }}>
                   {t('distanceToKaaba') || 'المسافة إلى الكعبة'}
                 </p>
-                <p className="text-2xl font-extrabold tabular-nums" style={{ color: theme.text }}>
+                <p className="text-3xl font-extrabold tabular-nums tracking-tight" style={{ color: theme.text }}>
                   {distanceToKaaba < 10
                     ? distanceToKaaba.toFixed(2)
                     : Math.round(distanceToKaaba).toLocaleString()}{' '}
                   <span className="text-xs font-bold">{t('km') || 'كم'}</span>
                 </p>
-                <p className="text-[11px] font-medium mt-0.5" style={{ color: theme.textSecondary }}>
-                  WGS84
+                <p className="text-[11px] font-medium mt-1" style={{ color: theme.textSecondary }}>
+                  WGS84 Geodesic
                 </p>
               </div>
             </section>
 
             {/* Exact Makkah Coordinates & True Aspect Geodesic Vector Map */}
             <section
-              className="rounded-2xl p-4 border flex flex-col gap-3"
+              className="rounded-2xl p-4 sm:p-5 border surface-card flex flex-col gap-3.5"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
@@ -1033,22 +1046,22 @@ export function QiblaPage() {
                 </div>
                 <span
                   dir="ltr"
-                  className="text-[11px] font-bold tabular-nums"
+                  className="text-[11px] font-extrabold tabular-nums"
                   style={{ color: theme.accent }}
                 >
                   {qiblaBearing.toFixed(2)}°
                 </span>
               </div>
 
-              {/* Exact Kaaba & User Coordinates Readout */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div
-                  className="rounded-xl px-3 py-2.5 border"
-                  style={{
-                    backgroundColor: theme.cardElevated,
-                    borderColor: theme.border,
-                  }}
-                >
+              {/* Exact Kaaba & User Coordinates Readout (Hairline-Divided) */}
+              <div
+                className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x rounded-xl overflow-hidden"
+                style={{
+                  backgroundColor: theme.cardElevated,
+                  borderColor: theme.border,
+                }}
+              >
+                <div className="px-3.5 py-2.5" style={{ borderColor: theme.border }}>
                   <p className="text-[11px] font-bold mb-0.5" style={{ color: theme.accent }}>
                     {t('kaaba') || 'الكعبة المشرفة'} · {t('makkah') || 'مكة المكرمة'}
                   </p>
@@ -1069,13 +1082,7 @@ export function QiblaPage() {
                   </p>
                 </div>
 
-                <div
-                  className="rounded-xl px-3 py-2.5 border"
-                  style={{
-                    backgroundColor: theme.cardElevated,
-                    borderColor: theme.border,
-                  }}
-                >
+                <div className="px-3.5 py-2.5" style={{ borderColor: theme.border }}>
                   <p className="text-[11px] font-bold mb-0.5" style={{ color: theme.textSecondary }}>
                     {displayCityName || t('yourLocation') || 'موقعك'}
                   </p>
@@ -1259,7 +1266,7 @@ export function QiblaPage() {
 
             {/* Prayer Times Card */}
             <section
-              className="rounded-2xl p-4 border"
+              className="rounded-2xl p-4 sm:p-5 border surface-card"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,

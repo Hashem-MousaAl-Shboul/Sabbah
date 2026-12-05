@@ -1,4 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  QuranContext,
+  type LastReadInfo,
+  type QuranBookmark,
+  type ReaderDisplayMode,
+} from '@/hooks/useQuranStore';
 import { storage } from '@/utils/storage';
 
 const LAST_READ_KEY = 'quran_last_read';
@@ -6,42 +12,6 @@ const FONT_SIZE_KEY = 'quran_font_size';
 const BOOKMARKS_KEY = 'quran_bookmarks';
 const FAVORITE_SURAHS_KEY = 'quran_favorite_surahs';
 const READER_DISPLAY_MODE_KEY = 'quran_reader_display_mode';
-
-export type ReaderDisplayMode = 'mushaf' | 'tafsir';
-
-export interface LastReadInfo {
-  surahNumber: number;
-  surahName: string;
-  ayahNumber: number;
-  timestamp: number;
-}
-
-export interface QuranBookmark {
-  id: string;
-  surahNumber: number;
-  surahName: string;
-  ayahNumber: number;
-  snippet: string;
-  createdAt: number;
-}
-
-interface QuranContextValue {
-  lastRead: LastReadInfo | null;
-  fontSize: number;
-  bookmarks: QuranBookmark[];
-  favoriteSurahs: number[];
-  readerDisplayMode: ReaderDisplayMode;
-  setLastRead: (info: Omit<LastReadInfo, 'timestamp'>) => void;
-  setFontSize: (size: number) => void;
-  setReaderDisplayMode: (mode: ReaderDisplayMode) => void;
-  toggleBookmark: (info: Omit<QuranBookmark, 'id' | 'createdAt'>) => boolean;
-  isBookmarked: (surahNumber: number, ayahNumber: number) => boolean;
-  removeBookmark: (id: string) => void;
-  toggleFavoriteSurah: (surahNumber: number) => boolean;
-  isFavoriteSurah: (surahNumber: number) => boolean;
-}
-
-const QuranContext = createContext<QuranContextValue | null>(null);
 
 function loadStoredJson<T>(key: string, fallback: T): T {
   const raw = storage.getItem(key);
@@ -190,12 +160,4 @@ export function QuranProvider({ children }: { children: React.ReactNode }) {
       {children}
     </QuranContext.Provider>
   );
-}
-
-export function useQuranStore(): QuranContextValue {
-  const ctx = useContext(QuranContext);
-  if (!ctx) {
-    throw new Error('useQuranStore must be used inside QuranProvider');
-  }
-  return ctx;
 }

@@ -28,7 +28,7 @@ import { useFavoritesStore } from '@/hooks/useFavoritesStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { copyToClipboard, shareText } from '@/utils/globalUtils';
 import { hapticService } from '@/utils/hapticService';
 import { soundService } from '@/utils/soundService';
@@ -366,7 +366,7 @@ export function AdhkarPage() {
           <button
             type="button"
             onClick={handleQuickSearchIconClick}
-            className="w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer border"
+            className="w-11 h-11 rounded-2xl flex items-center justify-center transition-all active:scale-95 cursor-pointer border"
             style={
               searchQuery.trim().length > 0
                 ? {
@@ -376,18 +376,22 @@ export function AdhkarPage() {
                   }
                 : {
                     backgroundColor: isGolden
-                      ? 'rgba(245, 196, 81, 0.16)'
+                      ? 'rgba(245, 196, 81, 0.12)'
                       : isDarkLike
-                        ? 'rgba(255,255,255,0.08)'
-                        : 'rgba(27,67,50,0.08)',
+                        ? 'rgba(255,255,255,0.06)'
+                        : 'rgba(27,67,50,0.05)',
                     color: isGolden || isDarkLike ? '#F5C451' : '#1B4332',
-                    borderColor: isGolden ? 'rgba(245, 196, 81, 0.45)' : 'transparent',
+                    borderColor: isGolden
+                      ? 'rgba(245, 196, 81, 0.34)'
+                      : isDarkLike
+                        ? 'rgba(255,255,255,0.1)'
+                        : 'rgba(27,67,50,0.09)',
                   }
             }
             aria-label="البحث السريع في الأذكار"
             title="البحث والانتقال بين الأذكار"
           >
-            <Search size={19} strokeWidth={2.2} />
+            <Search size={18} strokeWidth={2.2} />
           </button>
         }
       />
@@ -398,7 +402,7 @@ export function AdhkarPage() {
           <button
             type="button"
             onClick={handleJumpToTopSearchResult}
-            className="absolute top-1/2 -translate-y-1/2 start-1.5 w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+            className="absolute top-1/2 -translate-y-1/2 start-1.5 w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
             style={{ color: isGolden ? theme.accent : theme.textSecondary }}
             aria-label="تنفيذ البحث والانتقال للنتيجة"
           >
@@ -417,7 +421,7 @@ export function AdhkarPage() {
               }
             }}
             placeholder="ابحث في الأذكار أو التصنيفات (الصباح، النوم، الاستيقاظ)..."
-            className="w-full min-h-[44px] ps-11 pe-10 py-2.5 rounded-2xl border text-sm focus:outline-none"
+            className="w-full min-h-[46px] ps-11 pe-10 py-2.5 rounded-2xl border text-sm focus:outline-none surface-card"
             style={{
               backgroundColor: theme.card,
               borderColor: searchQuery ? theme.accent : theme.border,
@@ -431,7 +435,7 @@ export function AdhkarPage() {
                 setSearchQuery('');
                 searchInputRef.current?.focus();
               }}
-              className="absolute top-1/2 -translate-y-1/2 end-1.5 w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+              className="absolute top-1/2 -translate-y-1/2 end-1.5 w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
               style={{ color: theme.textSecondary }}
               aria-label="مسح البحث"
             >
@@ -440,8 +444,8 @@ export function AdhkarPage() {
           )}
         </div>
 
-        {/* Filter Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {filterChips.map((cat) => {
             const active = selectedCategory === cat.id;
             const isMatchingQuery = matchingCategoryChips.some((m) => m.id === cat.id);
@@ -459,7 +463,7 @@ export function AdhkarPage() {
                 }}
                 type="button"
                 onClick={() => handleSelectCategory(cat.id)}
-                className="shrink-0 min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold border transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                className="shrink-0 min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer whitespace-nowrap"
                 style={
                   active
                     ? {
@@ -468,7 +472,7 @@ export function AdhkarPage() {
                         borderColor: activeBg,
                       }
                     : {
-                        backgroundColor: theme.cardElevated,
+                        backgroundColor: theme.card,
                         color: theme.text,
                         borderColor: isMatchingQuery ? theme.accent : theme.border,
                       }
@@ -481,71 +485,114 @@ export function AdhkarPage() {
           })}
         </div>
 
-        {/* Active Reciter / Sudais Audio Strip */}
-        <div
-          className="rounded-2xl border px-3.5 py-2 flex items-center justify-between gap-2.5"
+        {/* Unified Utility Deck: Audio Strip + List Completion Progress */}
+        <section
+          className="rounded-2xl border overflow-hidden divide-y surface-card"
           style={{
             backgroundColor: audioState.activeId ? theme.cardElevated : theme.card,
             borderColor: audioState.activeId ? theme.accent : theme.border,
           }}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-              style={{
-                backgroundColor: isGolden
-                  ? 'rgba(245, 196, 81, 0.16)'
-                  : isDarkLike
-                    ? 'rgba(212, 168, 83, 0.16)'
-                    : 'rgba(27, 67, 50, 0.08)',
-                color: theme.accent,
-              }}
-            >
-              {audioState.isLoading ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <AudioLines
-                  size={16}
-                  className={audioState.isPlaying ? 'animate-pulse' : undefined}
-                />
-              )}
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2.5" style={{ borderColor: theme.border }}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: isGolden
+                    ? 'rgba(245, 196, 81, 0.16)'
+                    : isDarkLike
+                      ? 'rgba(212, 168, 83, 0.16)'
+                      : 'rgba(27, 67, 50, 0.08)',
+                  color: theme.accent,
+                }}
+              >
+                {audioState.isLoading ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <AudioLines
+                    size={16}
+                    className={audioState.isPlaying ? 'animate-pulse' : undefined}
+                  />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate" style={{ color: theme.text }}>
+                  {audioState.activeId
+                    ? audioState.activeTitle || SUDAIS_RECITER_NAME_AR
+                    : `صوتيات الأذكار · ${SUDAIS_RECITER_NAME_AR}`}
+                </p>
+                <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                  {audioState.activeId
+                    ? audioState.source === 'sudais_quran'
+                      ? audioState.trackCount > 1
+                        ? `تلاوة ${SUDAIS_RECITER_NAME_AR} (${audioState.trackIndex + 1}/${audioState.trackCount})`
+                        : `تلاوة مباشرة بصوت ${SUDAIS_RECITER_NAME_AR}`
+                      : audioState.source === 'hisn_mp3'
+                        ? `${HISN_RECITER_NAME_AR} (الأذكار النبوية غير مسجلة بصوت السديس)`
+                        : 'قراءة عربية صوتية للذكر'
+                    : 'تلاوة السديس للأذكار القرآنية، وتسجيل حصن المسلم للأذكار النبوية'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold truncate" style={{ color: theme.text }}>
-                {audioState.activeId
-                  ? audioState.activeTitle || SUDAIS_RECITER_NAME_AR
-                  : `صوتيات الأذكار · ${SUDAIS_RECITER_NAME_AR}`}
-              </p>
-              <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
-                {audioState.activeId
-                  ? audioState.source === 'sudais_quran'
-                    ? audioState.trackCount > 1
-                      ? `تلاوة ${SUDAIS_RECITER_NAME_AR} (${audioState.trackIndex + 1}/${audioState.trackCount})`
-                      : `تلاوة مباشرة بصوت ${SUDAIS_RECITER_NAME_AR}`
-                    : audioState.source === 'hisn_mp3'
-                      ? `${HISN_RECITER_NAME_AR} (الأذكار النبوية غير مسجلة بصوت السديس)`
-                      : 'قراءة عربية صوتية للذكر'
-                  : 'تلاوة السديس للأذكار القرآنية، وتسجيل حصن المسلم للأذكار النبوية'}
-              </p>
-            </div>
+
+            {audioState.activeId && (
+              <button
+                type="button"
+                onClick={() => adhkarAudioService.stop()}
+                className="min-h-[36px] px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: theme.buttonBg,
+                  color: theme.buttonText,
+                }}
+                aria-label="إيقاف الصوت"
+              >
+                <Square size={12} fill="currentColor" />
+                <span>إيقاف</span>
+              </button>
+            )}
           </div>
 
-          {audioState.activeId && (
-            <button
-              type="button"
-              onClick={() => adhkarAudioService.stop()}
-              className="h-8 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: theme.buttonBg,
-                color: theme.buttonText,
-              }}
-              aria-label="إيقاف الصوت"
-            >
-              <Square size={12} fill="currentColor" />
-              <span>إيقاف</span>
-            </button>
-          )}
-        </div>
+          {filteredAdhkar.length > 0 &&
+            (() => {
+              const doneCount = filteredAdhkar.filter(
+                (item) => getCount(item.id) >= (item.repeatCount ?? 1)
+              ).length;
+              const totalCount = filteredAdhkar.length;
+              const pct = Math.round((doneCount / totalCount) * 100);
+              return (
+                <div
+                  className="px-4 py-2 flex items-center justify-between gap-3"
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2 text-xs font-bold tabular-nums" style={{ color: theme.text }}>
+                    <span>إنجاز القائمة</span>
+                    <span aria-hidden="true" style={{ color: theme.textSecondary }}>·</span>
+                    <span style={{ color: theme.accent }}>
+                      {doneCount} / {totalCount}
+                    </span>
+                  </div>
+                  <div
+                    className="flex-1 max-w-[200px] h-1.5 rounded-full overflow-hidden"
+                    style={{ backgroundColor: theme.progressTrack }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: isGolden ? '#F5C451' : '#2D8B6F',
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-xs font-extrabold tabular-nums"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {pct}%
+                  </span>
+                </div>
+              );
+            })()}
+        </section>
 
         {/* Quick Category Icon Jump Strip when Search Matches Other Categories */}
         {matchingCategoryChips.some((c) => c.id !== selectedCategory) && (
@@ -583,54 +630,11 @@ export function AdhkarPage() {
           </div>
         )}
 
-        {/* Daily Completion Progress Bar */}
-        {filteredAdhkar.length > 0 && (
-          (() => {
-            const doneCount = filteredAdhkar.filter(
-              (item) => getCount(item.id) >= (item.repeatCount ?? 1)
-            ).length;
-            const totalCount = filteredAdhkar.length;
-            const pct = Math.round((doneCount / totalCount) * 100);
-            return (
-              <div
-                className="rounded-2xl px-4 py-2.5 border flex items-center justify-between gap-3 surface-card"
-                style={{ backgroundColor: theme.card, borderColor: theme.border }}
-              >
-                <div className="flex items-center gap-2 text-xs font-bold tabular-nums" style={{ color: theme.text }}>
-                  <span>إنجاز القائمة</span>
-                  <span aria-hidden="true" style={{ color: theme.textSecondary }}>·</span>
-                  <span style={{ color: theme.accent }}>
-                    {doneCount} / {totalCount}
-                  </span>
-                </div>
-                <div
-                  className="flex-1 max-w-[180px] h-2 rounded-full overflow-hidden"
-                  style={{ backgroundColor: theme.progressTrack }}
-                >
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${pct}%`,
-                      backgroundColor: isGolden ? '#F5C451' : '#2D8B6F',
-                    }}
-                  />
-                </div>
-                <span
-                  className="text-xs font-extrabold tabular-nums"
-                  style={{ color: theme.textSecondary }}
-                >
-                  {pct}%
-                </span>
-              </div>
-            );
-          })()
-        )}
-
         {/* Adhkar Cards List */}
         {filteredAdhkar.length === 0 ? (
           <div className="flex flex-col gap-4">
             <div
-              className="rounded-2xl p-6 text-center border"
+              className="rounded-2xl p-6 text-center border surface-card"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
@@ -698,7 +702,7 @@ export function AdhkarPage() {
                       key={`cross-${hit.id}`}
                       type="button"
                       onClick={() => handleSelectCategory(hit.category, hit.id)}
-                      className="rounded-2xl p-4 border text-start flex flex-col gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                      className="rounded-2xl p-4 border text-start flex flex-col gap-2 transition-all active:scale-[0.98] cursor-pointer surface-card"
                       style={{
                         backgroundColor: theme.card,
                         borderColor: theme.border,
@@ -759,7 +763,7 @@ export function AdhkarPage() {
                   ref={(el) => {
                     cardRefs.current[item.id] = el;
                   }}
-                  className="cv-auto surface-card rounded-[24px] border overflow-hidden flex flex-col justify-between transition-colors"
+                  className="cv-auto surface-card rounded-[24px] border overflow-hidden flex flex-col justify-between transition-colors px-5 py-4"
                   style={{
                     backgroundColor: theme.card,
                     borderColor: isHighlighted
@@ -776,13 +780,10 @@ export function AdhkarPage() {
                       : undefined,
                   }}
                 >
-                  {/* Top Ribbon */}
+                  {/* Clean Editorial Header */}
                   <div
-                    className="px-4 py-2 border-b flex items-center justify-between gap-2"
-                    style={{
-                      backgroundColor: theme.cardElevated,
-                      borderColor: theme.border,
-                    }}
+                    className="pb-3 border-b flex items-center justify-between gap-2"
+                    style={{ borderColor: theme.border }}
                   >
                     <button
                       type="button"
@@ -870,76 +871,74 @@ export function AdhkarPage() {
                     </div>
                   </div>
 
-                  {/* Body */}
-                  <div className="p-5 flex-1 flex flex-col justify-between" style={{ color: theme.text }}>
-                    <div>
-                      {item.title && (
-                        <p
-                          className="text-center text-xs font-extrabold mb-3"
-                          style={{ color: isGolden ? '#FFD166' : theme.accent }}
-                        >
-                          ﴿ {item.title} ﴾
-                        </p>
-                      )}
-
+                  {/* Generous Calligraphy Body */}
+                  <div className="py-5 flex-1 flex flex-col justify-center" style={{ color: theme.text }}>
+                    {item.title && (
                       <p
-                        className="font-quran text-[22px] leading-[2.05] text-center whitespace-pre-line"
-                        style={{ color: theme.text }}
+                        className="text-center text-xs font-extrabold mb-3"
+                        style={{ color: isGolden ? '#FFD166' : theme.accent }}
                       >
-                        {item.arabicText}
+                        {item.title}
                       </p>
-                    </div>
+                    )}
 
-                    {/* Counter Footer */}
-                    <div
-                      className="mt-5 pt-3 border-t flex items-center justify-between gap-3"
-                      style={{ borderColor: theme.border }}
+                    <p
+                      className="font-quran text-[23px] leading-[2.1] text-center whitespace-pre-line"
+                      style={{ color: theme.text }}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          decrementAdhkarCount(item.id);
-                          if (settings.vibration) hapticService.trigger('undo');
-                        }}
-                        disabled={count <= 0}
-                        className="w-11 h-11 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
-                        style={{
-                          backgroundColor: theme.cardElevated,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        }}
-                        aria-label={t('undo') || 'تراجع'}
-                        title={t('undo') || 'تراجع'}
-                      >
-                        <Undo2 size={17} />
-                      </button>
+                      {item.arabicText}
+                    </p>
+                  </div>
 
-                      <PolygonCounter
-                        count={count}
-                        target={target}
-                        size={86}
-                        onPress={() => handleTapCounter(item.id, target)}
-                      />
+                  {/* Counter Footer */}
+                  <div
+                    className="pt-3.5 border-t flex items-center justify-between gap-3"
+                    style={{ borderColor: theme.border }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        decrementAdhkarCount(item.id);
+                        if (settings.vibration) hapticService.trigger('undo');
+                      }}
+                      disabled={count <= 0}
+                      className="w-11 h-11 rounded-2xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: 'transparent',
+                        borderColor: theme.border,
+                        color: theme.text,
+                      }}
+                      aria-label={t('undo') || 'تراجع'}
+                      title={t('undo') || 'تراجع'}
+                    >
+                      <Undo2 size={17} />
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetAdhkarCount(item.id);
-                          if (settings.vibration) hapticService.trigger('reset');
-                        }}
-                        disabled={count <= 0}
-                        className="w-11 h-11 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
-                        style={{
-                          backgroundColor: theme.cardElevated,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        }}
-                        aria-label={t('reset') || 'تصفير'}
-                        title={t('reset') || 'تصفير'}
-                      >
-                        <RotateCcw size={17} />
-                      </button>
-                    </div>
+                    <PolygonCounter
+                      count={count}
+                      target={target}
+                      size={84}
+                      onPress={() => handleTapCounter(item.id, target)}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetAdhkarCount(item.id);
+                        if (settings.vibration) hapticService.trigger('reset');
+                      }}
+                      disabled={count <= 0}
+                      className="w-11 h-11 rounded-2xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: 'transparent',
+                        borderColor: theme.border,
+                        color: theme.text,
+                      }}
+                      aria-label={t('reset') || 'تصفير'}
+                      title={t('reset') || 'تصفير'}
+                    >
+                      <RotateCcw size={17} />
+                    </button>
                   </div>
                 </article>
               );

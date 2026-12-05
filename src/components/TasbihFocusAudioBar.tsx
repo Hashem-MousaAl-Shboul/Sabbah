@@ -10,7 +10,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
 import {
   TASBIH_CHANT_OPTIONS,
@@ -139,7 +139,7 @@ export function TasbihFocusAudioBar({
   };
 
   return (
-    <div className="w-full max-w-[500px] mx-auto px-4 relative z-20">
+    <div className="w-full max-w-[520px] mx-auto px-3.5 sm:px-4 relative z-20">
       {/* Expandable Relaxing Chant Controls Popover */}
       {isExpanded && (
         <div
@@ -337,7 +337,7 @@ export function TasbihFocusAudioBar({
               triggerHaptic();
               tasbihLoopService.toggle();
             }}
-            className="w-9 h-9 rounded-xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
             style={
               loopState.isPlaying
                 ? { backgroundColor: accentBg, color: accentText }
@@ -381,11 +381,9 @@ export function TasbihFocusAudioBar({
                     ? 'صوت ذكر هادئ للتركيز'
                     : 'Relaxing Focus Chant'}
               </p>
-              <p className="text-[10px] truncate" style={{ color: mutedText }}>
+              <p className="text-[10.5px] truncate" style={{ color: mutedText }}>
                 {loopState.isPlaying
-                  ? isArabic
-                    ? `${modeLabel(loopState.mode)} · ${volumePct}%`
-                    : `${modeLabel(loopState.mode)} · ${volumePct}%`
+                  ? `${modeLabel(loopState.mode)} · ${volumePct}%`
                   : isArabic
                     ? `${displayTitle} · صوت خافت ${volumePct}%`
                     : `${displayTitle} · Low ${volumePct}%`}

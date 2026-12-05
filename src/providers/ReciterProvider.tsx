@@ -1,16 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ReciterContext } from '@/hooks/useReciterStore';
 import { RECITER_NAMES, ttsService, type ReciterId } from '@/utils/ttsService';
 import { storage } from '@/utils/storage';
 
 const RECITER_STORAGE_KEY = 'selected_reciter';
-
-interface ReciterContextValue {
-  selectedReciter: ReciterId;
-  setReciter: (reciter: ReciterId) => void;
-  availableReciters: { id: ReciterId; name: string }[];
-}
-
-const ReciterContext = createContext<ReciterContextValue | null>(null);
 
 export function ReciterProvider({ children }: { children: React.ReactNode }) {
   const [selectedReciter, setSelectedReciter] = useState<ReciterId>(() => {
@@ -42,12 +35,4 @@ export function ReciterProvider({ children }: { children: React.ReactNode }) {
       {children}
     </ReciterContext.Provider>
   );
-}
-
-export function useReciterStore(): ReciterContextValue {
-  const ctx = useContext(ReciterContext);
-  if (!ctx) {
-    throw new Error('useReciterStore must be used inside ReciterProvider');
-  }
-  return ctx;
 }

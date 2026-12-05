@@ -1,39 +1,14 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  QuranAudioContext,
+  type QuranAudioState,
+  type RepeatMode,
+} from '@/hooks/useQuranAudio';
 import { getAyahRecitationUrl, type ReciterId } from '@/utils/ttsService';
 import { getSurahByNumber } from '@/utils/quranData';
 import { audioCoordinator } from '@/utils/audioCoordinator';
 
-export type RepeatMode = 'none' | 'surah' | 'ayah';
-
-export interface QuranAudioState {
-  currentSurah: number | null;
-  currentAyah: number | null;
-  totalAyahs: number;
-  isPlaying: boolean;
-  isLoading: boolean;
-  position: number;
-  duration: number;
-  repeatMode: RepeatMode;
-  audioError: string | null;
-}
-
-interface QuranAudioContextValue extends QuranAudioState {
-  playSurah: (surahNumber: number, reciter: ReciterId, startAyah?: number) => void;
-  playAyah: (surahNumber: number, ayahNumber: number, reciter: ReciterId) => void;
-  nextAyah: () => void;
-  prevAyah: () => void;
-  pause: () => void;
-  resume: () => void;
-  togglePlayPause: () => void;
-  stop: () => void;
-  seekTo: (seconds: number) => void;
-  toggleRepeatMode: () => void;
-  clearError: () => void;
-}
-
 const LOADING_TIMEOUT_MS = 18_000;
-
-const QuranAudioContext = createContext<QuranAudioContextValue | null>(null);
 
 export function QuranAudioProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -155,7 +130,6 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       audio.preload = 'auto';
       audioRef.current = audio;
 
-      // Preload the next ayah for seamless continuous tracking
       if (clampedAyah < totalAyahs) {
         const nextUrl = getAyahRecitationUrl(surahNumber, clampedAyah + 1, reciter);
         if (nextUrl) {
@@ -388,12 +362,4 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       {children}
     </QuranAudioContext.Provider>
   );
-}
-
-export function useQuranAudio(): QuranAudioContextValue {
-  const ctx = useContext(QuranAudioContext);
-  if (!ctx) {
-    throw new Error('useQuranAudio must be used inside QuranAudioProvider');
-  }
-  return ctx;
 }
