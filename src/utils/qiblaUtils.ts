@@ -50,10 +50,8 @@ export function isValidCoordinates(coords: Partial<Coordinates> | null | undefin
 export function calculateVincenty(from: Coordinates, to: Coordinates): GeodesicResult {
   const φ1 = toRadians(from.latitude);
   const φ2 = toRadians(to.latitude);
-  const λ1 = toRadians(from.longitude);
-  const λ2 = toRadians(to.longitude);
-
-  const L = λ2 - λ1;
+  // Normalize longitude delta to the shortest path across the international date line.
+  const L = toRadians((((to.longitude - from.longitude) + 540) % 360) - 180);
   const U1 = Math.atan((1 - WGS84_F) * Math.tan(φ1));
   const U2 = Math.atan((1 - WGS84_F) * Math.tan(φ2));
 
@@ -87,11 +85,17 @@ export function calculateVincenty(from: Coordinates, to: Coordinates): GeodesicR
         (cosU1 * sinU2 - sinU1 * cosU2 * cosλ) * (cosU1 * sinU2 - sinU1 * cosU2 * cosλ)
     );
 
-    if (sinσ === 0) {
-      return { bearing: 0, distanceKm: 0, isAtKaaba: true };
-    }
-
     cosσ = sinU1 * sinU2 + cosU1 * cosU2 * cosλ;
+
+    if (sinσ < 1e-15) {
+      if (cosσ > 0) {
+        return { bearing: 0, distanceKm: 0, isAtKaaba: true };
+      }
+      // Exact antipodes have no unique shortest azimuth; use the stable spherical fallback.
+      const distanceKm = calculateSphericalDistance(from, to);
+      const bearing = calculateSphericalBearing(from, to);
+      return { bearing, distanceKm, isAtKaaba: distanceKm < 0.05 };
+    }
     σ = Math.atan2(sinσ, cosσ);
     sinα = (cosU1 * cosU2 * sinλ) / sinσ;
     cosSqα = 1 - sinα * sinα;
@@ -197,6 +201,47 @@ export function angularDifference(bearingA: number, bearingB: number): number {
 export function normalizeAngle(angle: number): number {
   return ((angle % 360) + 360) % 360;
 }
+export interface CompassOrientationSample {
+  alpha: number | null;
+  absolute?: boolean;
+  webkitCompassHeading?: number;
+  screenAngle?: number;
+}
+
+export function getCompassHeadingFromSample(
+  sample: CompassOrientationSample,
+  fromAbsoluteEvent = false
+): number | null {
+  if (
+    typeof sample.webkitCompassHeading === 'number' &&
+    Number.isFinite(sample.webkitCompassHeading)
+  ) {
+    return normalizeAngle(sample.webkitCompassHeading);
+  }
+
+  if (!fromAbsoluteEvent && sample.absolute !== true) return null;
+  if (typeof sample.alpha !== 'number' || !Number.isFinite(sample.alpha)) return null;
+
+  const screenAngle =
+    typeof sample.screenAngle === 'number' && Number.isFinite(sample.screenAngle)
+      ? sample.screenAngle
+      : 0;
+
+  return normalizeAngle(360 - sample.alpha + screenAngle);
+}
+
+export function smoothCompassHeading(
+  previous: number | null,
+  next: number,
+  factor = 0.28
+): number {
+  if (!Number.isFinite(next)) return previous === null ? 0 : normalizeAngle(previous);
+  if (previous === null || !Number.isFinite(previous)) return normalizeAngle(next);
+
+  const weight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 0.28;
+  return normalizeAngle(previous + angularDifference(next, previous) * weight);
+}
+
 
 export function formatDecimalCoordinate(
   value: number,
