@@ -302,8 +302,8 @@ export function QiblaPage() {
 
   const handleApplyCustomCoords = (e: FormEvent) => {
     e.preventDefault();
-    const lat = Number.parseFloat(latInput.trim());
-    const lng = Number.parseFloat(lngInput.trim());
+    const lat = Number(latInput.trim());
+    const lng = Number(lngInput.trim());
     if (
       Number.isNaN(lat) ||
       Number.isNaN(lng) ||
@@ -614,13 +614,29 @@ export function QiblaPage() {
                 )}
                 <span className="truncate">{turnGuidance}</span>
               </div>
-              <span className="text-[11px] font-bold opacity-85 whitespace-nowrap shrink-0 tabular-nums">
-                {hasOrientationSensor
-                  ? accuracyLabel
-                  : isArabicUi
-                    ? 'معاينة يدوية'
-                    : 'Manual'}
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {hasOrientationSensor ? (
+                  <span className="text-[11px] font-bold opacity-85 whitespace-nowrap tabular-nums">
+                    {accuracyLabel}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticService.trigger('select');
+                      void requestOrientationPermission();
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+                    style={{
+                      borderColor: theme.accent,
+                      color: theme.accent,
+                      backgroundColor: theme.primaryLight,
+                    }}
+                  >
+                    {isArabicUi ? 'تفعيل البوصلة' : 'Enable compass'}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* SVG Qibla Compass Dial */}

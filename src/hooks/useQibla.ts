@@ -4,8 +4,10 @@ import {
   KAABA_LONGITUDE,
   angularDifference,
   getQiblaMetrics,
+  getCompassHeadingFromSample,
   isValidCoordinates,
   normalizeAngle,
+  smoothCompassHeading,
   type Coordinates,
 } from '@/utils/qiblaUtils';
 import { hapticService } from '@/utils/hapticService';
@@ -70,7 +72,7 @@ export function useQibla() {
   const [heading, setHeading] = useState<number>(0);
   const [manualHeading, setManualHeading] = useState<number>(0);
   const [hasOrientationSensor, setHasOrientationSensor] = useState<boolean>(false);
-  const [accuracy, setAccuracy] = useState<CompassAccuracy>('medium');
+  const [accuracy, setAccuracy] = useState<CompassAccuracy>('unavailable');
 
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimesData | null>(null);
   const [prayerLoading, setPrayerLoading] = useState<boolean>(false);
@@ -304,7 +306,7 @@ export function useQibla() {
     }
   }, [location, fetchPrayerTimes]);
 
-  // Listen to browser absolute DeviceOrientation when available
+  // Listen to absolute device orientation; ignore relative gyro-only readings.
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -314,83 +316,83 @@ export function useQibla() {
         webkitCompassAccuracy?: number;
       };
 
-      const hasWebkitHeading =
-        typeof webkitEvent.webkitCompassHeading === 'number' &&
-        Number.isFinite(webkitEvent.webkitCompassHeading);
-      const isAbsolute = fromAbsoluteListener || event.absolute === true;
-
-      // Ignore relative gyro-only events that lack true/magnetic North reference
-      if (!hasWebkitHeading && !isAbsolute) {
+      if (hasAbsoluteSensorRef.current && !fromAbsoluteListener &&
+          typeof webkitEvent.webkitCompassHeading !== 'number') {
         return;
       }
 
-      if (fromAbsoluteListener) {
+      const screenAngle =
+        typeof window.screen?.orientation?.angle === 'number'
+          ? window.screen.orientation.angle
+          : 0;
+      const compassHeading = getCompassHeadingFromSample(
+        {
+          alpha: event.alpha,
+          absolute: event.absolute,
+          webkitCompassHeading: webkitEvent.webkitCompassHeading,
+          screenAngle,
+        },
+        fromAbsoluteListener
+      );
+
+      if (compassHeading === null) return;
+      if (fromAbsoluteListener || event.absolute === true) {
         hasAbsoluteSensorRef.current = true;
-      } else if (hasAbsoluteSensorRef.current && !hasWebkitHeading) {
-        // Avoid duplicate updates if deviceorientationabsolute is active
-        return;
       }
 
-      let compassHeading: number | null = null;
-      if (hasWebkitHeading) {
-        compassHeading = normalizeAngle(webkitEvent.webkitCompassHeading!);
-      } else if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
-        const screenAngle =
-          typeof window.screen?.orientation?.angle === 'number'
-            ? window.screen.orientation.angle
-            : 0;
-        compassHeading = normalizeAngle(360 - event.alpha + screenAngle);
-      }
-
-      if (compassHeading === null || !Number.isFinite(compassHeading)) {
-        return;
-      }
-
-      // Circular exponential smoothing to prevent 359° <-> 0° flicker and magnetic jitter
-      const prev = smoothedHeadingRef.current;
-      const smoothed =
-        prev === null
-          ? compassHeading
-          : normalizeAngle(prev + angularDifference(compassHeading, prev) * 0.28);
+      const smoothed = smoothCompassHeading(smoothedHeadingRef.current, compassHeading, 0.28);
       smoothedHeadingRef.current = smoothed;
-
       setHasOrientationSensor(true);
       setHeading(smoothed);
 
-      if (typeof webkitEvent.webkitCompassAccuracy === 'number') {
-        const acc = webkitEvent.webkitCompassAccuracy;
-        setAccuracy(acc <= 15 ? 'high' : acc <= 35 ? 'medium' : 'low');
+      const reportedAccuracy = webkitEvent.webkitCompassAccuracy;
+      if (typeof reportedAccuracy === 'number' && Number.isFinite(reportedAccuracy) && reportedAccuracy >= 0) {
+        setAccuracy(reportedAccuracy <= 15 ? 'high' : reportedAccuracy <= 35 ? 'medium' : 'low');
       } else {
-        setAccuracy(isAbsolute ? 'high' : 'medium');
+        setAccuracy('medium');
       }
     };
 
-    const handleAbsolute = (e: Event) =>
-      processOrientationEvent(e as DeviceOrientationEvent, true);
-    const handleStandard = (e: DeviceOrientationEvent) =>
-      processOrientationEvent(e, false);
+    const handleAbsolute = (event: Event) =>
+      processOrientationEvent(event as DeviceOrientationEvent, true);
+    const handleStandard = (event: DeviceOrientationEvent) =>
+      processOrientationEvent(event, false);
 
     window.addEventListener('deviceorientationabsolute', handleAbsolute, true);
     window.addEventListener('deviceorientation', handleStandard, true);
+
     return () => {
       window.removeEventListener('deviceorientationabsolute', handleAbsolute, true);
       window.removeEventListener('deviceorientation', handleStandard, true);
     };
   }, []);
 
-  const requestOrientationPermission = useCallback(async () => {
+  const requestOrientationPermission = useCallback(async (): Promise<boolean> => {
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
+      setAccuracy('unavailable');
+      return false;
+    }
+
     try {
-      const DevOrient = window.DeviceOrientationEvent as unknown as {
+      const DeviceOrientation = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
         requestPermission?: () => Promise<'granted' | 'denied'>;
       };
-      if (DevOrient && typeof DevOrient.requestPermission === 'function') {
-        const result = await DevOrient.requestPermission();
-        if (result === 'granted') {
-          setHasOrientationSensor(true);
+
+      if (typeof DeviceOrientation.requestPermission === 'function') {
+        const result = await DeviceOrientation.requestPermission();
+        if (result !== 'granted') {
+          setHasOrientationSensor(false);
+          setAccuracy('unavailable');
+          return false;
         }
       }
+
+      // Permission only allows events; the sensor is marked active after a valid reading arrives.
+      return true;
     } catch {
-      // Ignore on unsupported browsers
+      setHasOrientationSensor(false);
+      setAccuracy('unavailable');
+      return false;
     }
   }, []);
 

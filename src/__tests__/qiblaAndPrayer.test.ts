@@ -4,7 +4,9 @@ import {
   angularDifference,
   getDistanceToKaaba,
   getQiblaBearing,
+  getCompassHeadingFromSample,
   isValidCoordinates,
+  smoothCompassHeading,
 } from '@/utils/qiblaUtils';
 import { computeLocalPrayerTimings, computeSunnahMilestones } from '@/utils/prayerTimesCalculator';
 import { parseHHMMToMinutes } from '@/constants/adhan';
@@ -25,6 +27,20 @@ describe('Qibla Geodesic & Offline Prayer Times', () => {
 
     expect(getDistanceToKaaba(KAABA_COORDS)).toBe(0);
     expect(angularDifference(350, 10)).toBe(-20);
+  });
+
+  it('normalizes compass samples, handles north wraparound, and ignores relative readings', () => {
+    expect(getCompassHeadingFromSample({ alpha: 20, absolute: false })).toBeNull();
+    expect(getCompassHeadingFromSample({ alpha: 20, absolute: true, screenAngle: 90 })).toBe(70);
+    expect(getCompassHeadingFromSample({ alpha: null, webkitCompassHeading: 361 })).toBe(1);
+    expect(smoothCompassHeading(359, 1, 0.5)).toBeCloseTo(0, 8);
+    expect(smoothCompassHeading(null, 725)).toBe(5);
+  });
+
+  it('handles positions on opposite sides of the international date line', () => {
+    const distance = getDistanceToKaaba({ latitude: 0, longitude: 179.9 });
+    expect(Number.isFinite(distance)).toBe(true);
+    expect(distance).toBeGreaterThan(0);
   });
 
   it('computes strictly ordered daily prayer timings and Sunnah milestones offline', () => {
