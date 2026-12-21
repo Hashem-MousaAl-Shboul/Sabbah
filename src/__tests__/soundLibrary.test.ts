@@ -57,4 +57,42 @@ describe('Tasbih Sound Library', () => {
     const invalid = sanitizeSettingsPartial({ tapSoundId: 'malicious_url' });
     expect(invalid.tapSoundId).toBeUndefined();
   });
+
+  it('supports volume clamping and milestone chime playback safely in jsdom', () => {
+    const initialVolume = soundService.getVolume();
+    soundService.setVolume(0.02);
+    expect(soundService.getVolume()).toBe(0.15);
+
+    soundService.setVolume(2.5);
+    expect(soundService.getVolume()).toBe(1);
+
+    expect(() => soundService.playMilestoneSync()).not.toThrow();
+
+    soundService.setVolume(initialVolume);
+  });
+
+  it('supports adhkar playlist queue navigation, live speed updates, and clean stop', async () => {
+    const { adhkarAudioService } = await import('@/utils/adhkarAudioService');
+
+    adhkarAudioService.setPlaybackSpeed(1.15);
+    adhkarAudioService.playPlaylist([
+      { id: 'morning-1', arabicText: 'آية الكرسي', title: 'آية الكرسي' },
+      { id: 'morning-3', arabicText: 'أصبحنا وأصبح الملك لله', title: 'دعاء الصباح' },
+    ]);
+
+    expect(adhkarAudioService.getState().queueCount).toBe(2);
+    expect(adhkarAudioService.getState().queueIndex).toBe(0);
+    expect(adhkarAudioService.getState().autoAdvance).toBe(true);
+
+    adhkarAudioService.playNext();
+    expect(adhkarAudioService.getState().queueIndex).toBe(1);
+
+    adhkarAudioService.playPrevious();
+    expect(adhkarAudioService.getState().queueIndex).toBe(0);
+
+    adhkarAudioService.stop();
+    expect(adhkarAudioService.getState().activeId).toBeNull();
+    expect(adhkarAudioService.getState().queueCount).toBe(0);
+    expect(adhkarAudioService.getState().autoAdvance).toBe(false);
+  });
 });

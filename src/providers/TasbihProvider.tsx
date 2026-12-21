@@ -17,6 +17,7 @@ import { storage } from '@/utils/storage';
 import { DEFAULT_TAP_SOUND_ID, soundService } from '@/utils/soundService';
 import { hapticService } from '@/utils/hapticService';
 import { getLocalDateKey } from '@/utils/notificationService';
+import { DEFAULT_TASBIH_CHARACTER_ID } from '@/constants/tasbihCharacters';
 import {
   captureRollbackSnapshot,
   listRollbackSnapshots,
@@ -29,9 +30,11 @@ import {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  followSystemTheme: false,
   colorTheme: 'gold',
   backgroundTheme: 'default',
   customBackgroundUri: undefined,
+  tasbihCharacterId: DEFAULT_TASBIH_CHARACTER_ID,
   language: 'ar',
   sound: true,
   tapSoundId: DEFAULT_TAP_SOUND_ID,
@@ -42,7 +45,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifications: true,
   morningReminderTime: '06:00',
   eveningReminderTime: '18:00',
-  dailyTasbihReminderEnabled: true,
+  dailyTasbihReminderEnabled: false,
   dailyTasbihReminderTime: '21:00',
   autoReset: false,
   fontSize: 'medium',
@@ -51,6 +54,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   showTranslation: true,
   ttsSpeed: 1.0,
   dailyGoal: 100,
+  exitDhikrEnabled: true,
+  exitDhikrPhraseId: 'rotate',
 };
 
 const KEYS = {
@@ -138,13 +143,38 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
     if (!settings.vibration) {
       hapticService.cancel();
     }
-    if (typeof document !== 'undefined') {
+    if (typeof document === 'undefined') return;
+
+    const applyRootTheme = () => {
+      const prefersDark =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const effectiveTheme = settings.followSystemTheme
+        ? prefersDark
+          ? 'dark'
+          : 'light'
+        : settings.theme;
       document.documentElement.classList.toggle(
         'dark',
-        settings.theme === 'dark' || settings.theme === 'golden'
+        effectiveTheme === 'dark' || effectiveTheme === 'golden'
       );
-      document.documentElement.setAttribute('data-theme', settings.theme);
+      document.documentElement.setAttribute('data-theme', effectiveTheme);
+    };
+
+    applyRootTheme();
+
+    if (
+      !settings.followSystemTheme ||
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
     }
+
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    mql.addEventListener?.('change', applyRootTheme);
+    return () => mql.removeEventListener?.('change', applyRootTheme);
   }, [settings]);
 
   useEffect(() => {
@@ -195,6 +225,8 @@ export function TasbihProvider({ children }: { children: React.ReactNode }) {
     if (settings.sound) {
       if (hitTarget) {
         soundService.playCompletionSync();
+      } else if (hitMilestone) {
+        soundService.playMilestoneSync();
       } else {
         soundService.playClickSync();
       }

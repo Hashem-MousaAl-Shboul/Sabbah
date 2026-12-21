@@ -1,57 +1,32 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
-  Flame,
-  ListMusic,
-  Minus,
   Plus,
-  RotateCcw,
-  Sparkles,
   Trash2,
   Trophy,
-  User,
-  UserPlus,
-  Users,
-  Vibrate,
-  VibrateOff,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { TasbihSceneCanvas } from '@/components/TasbihSceneCanvas';
-import { DailyGoalProgressRing } from '@/components/DailyGoalProgressRing';
-import { TasbihFocusAudioBar } from '@/components/TasbihFocusAudioBar';
-
 import { lazyNamed } from '@/utils/lazyImport';
+import { useTasbihStore } from '@/hooks/useTasbihStore';
+import { useTasbihLeaderboard } from '@/hooks/useTasbihLeaderboard';
+import { useTasbihUsers } from '@/hooks/useTasbihUsers';
+import { useLanguageStore } from '@/hooks/useLanguageStore';
+import { useScreenRouter } from '@/hooks/useScreenRouter';
+import { useDialog } from '@/hooks/useDialog';
+import { useTheme } from '@/theme/useTheme';
+import { hapticService } from '@/utils/hapticService';
+import type { HexColor } from '@/types';
 
 const TasbihLeaderboardModal = lazyNamed(
   () => import('@/components/TasbihLeaderboardModal'),
   'TasbihLeaderboardModal'
 );
-const TasbihSoundLibraryModal = lazyNamed(
-  () => import('@/components/TasbihSoundLibraryModal'),
-  'TasbihSoundLibraryModal'
-);
 const TasbihDhikrLibrarySection = lazyNamed(
   () => import('@/components/TasbihDhikrLibrarySection'),
   'TasbihDhikrLibrarySection'
 );
-import { useTasbihStore } from '@/hooks/useTasbihStore';
-import { useTasbihLeaderboard } from '@/hooks/useTasbihLeaderboard';
-import {
-  computeTotalTasbihParticipants,
-  useTasbihUsers,
-} from '@/hooks/useTasbihUsers';
-import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useDialog } from '@/hooks/useDialog';
-import { useTheme } from '@/theme/useTheme';
-import { hapticService } from '@/utils/hapticService';
-import {
-  DEFAULT_TAP_SOUND_ID,
-  getTasbihSoundPreset,
-} from '@/utils/soundService';
-import type { HexColor } from '@/types';
 
 interface TasbihPageProps {
   onOpenStatistics: () => void;
@@ -88,14 +63,22 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
     getStreak,
   } = useTasbihStore();
   const { t, currentLanguage } = useLanguageStore();
+  const { activeTab: routerTab, routeParams, clearRouteParams } = useScreenRouter();
   const { showToast, showConfirm } = useDialog();
   const theme = useTheme();
 
   const [activeSection, setActiveSection] = useState<'counter' | 'library'>('counter');
+
+  useEffect(() => {
+    if (routerTab !== 'tasbih') return;
+    if (routeParams.section === 'counter' || routeParams.section === 'library') {
+      setActiveSection(routeParams.section);
+      clearRouteParams();
+    }
+  }, [routerTab, routeParams.section, clearRouteParams]);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
-  const [openAddUserDirectly, setOpenAddUserDirectly] = useState(false);
-  const [showSoundLibraryModal, setShowSoundLibraryModal] = useState(false);
   const [arabicText, setArabicText] = useState('');
   const [transliteration, setTransliteration] = useState('');
   const [translation, setTranslation] = useState('');
@@ -113,36 +96,28 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
     streak,
   });
 
-  const totalTasbihParticipants = computeTotalTasbihParticipants({
-    deviceUsersCount: tasbihUsers.users.length,
-    cloudParticipantsCount: leaderboard.entries.length,
-    isSignedIn: Boolean(leaderboard.user),
-  });
+  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
+  const isGolden = theme.isGolden;
+  const isDark = theme.mode === 'dark';
+  const accentColor = isGolden ? '#F5C451' : isDark ? '#E5BC66' : '#B84A27';
+  const inkColor = isGolden ? '#FFF8E5' : isDark ? '#F8FAFC' : '#28130B';
+  const mutedInk = isGolden ? '#CBB888' : isDark ? '#9FB0C8' : '#583320';
 
-  const handleOpenLeaderboard = (focusAddUser = false) => {
+  const handleOpenLeaderboard = () => {
     if (settings.vibration) {
       hapticService.trigger('select');
     }
-    setOpenAddUserDirectly(focusAddUser);
     setShowLeaderboardModal(true);
     if (leaderboard.user) {
       void leaderboard.syncScore().catch(() => {});
     }
   };
-  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
-  const isGolden = theme.isGolden;
-  const isDark = theme.mode === 'dark';
-  const activeTapSoundId = settings.tapSoundId || DEFAULT_TAP_SOUND_ID;
-  const activeSoundPreset = getTasbihSoundPreset(activeTapSoundId);
 
   const handleTap = () => {
     const result = incrementDhikr();
     tasbihUsers.recordTapForActiveUser();
     if (result.completed && activeDhikr && result.newCount === activeDhikr.targetCount) {
-      showToast(
-        `تقبل الله منا ومنكم · ${activeDhikr.arabicText}`,
-        'success'
-      );
+      showToast(`تقبل الله منا ومنكم · ${activeDhikr.arabicText}`, 'success');
     }
   };
 
@@ -186,157 +161,152 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
     showToast(t('success') || 'تمت إضافة الذكر بنجاح', 'success');
   };
 
-  // Full-bleed atmospheric backdrop seamlessly matching the dune foreground at the bottom
-  const sceneBackground = isGolden
-    ? 'linear-gradient(180deg, #0B0A07 0%, #17120A 32%, #241B0D 66%, #3C2B0E 100%)'
-    : isDark
-      ? 'linear-gradient(180deg, #141825 0%, #1D2234 34%, #2B2427 68%, #4F3628 100%)'
-      : 'linear-gradient(180deg, #FFF8F0 0%, #FCECD9 28%, #F6C69C 62%, #E5A06B 84%, #D88B53 100%)';
+  const hasDefaultBackground = theme.backgroundTheme.key === 'default';
+  const tasbihSkyStyle: React.CSSProperties | undefined = hasDefaultBackground
+    ? isGolden
+      ? {
+          backgroundImage:
+            'radial-gradient(ellipse 68% 36% at 84% 12%, rgba(255, 214, 118, 0.16), transparent 64%), linear-gradient(180deg, #0B0A07 0%, #151109 52%, #24190A 100%)',
+        }
+      : isDark
+        ? {
+            backgroundImage:
+              'radial-gradient(ellipse 68% 36% at 84% 12%, rgba(162, 194, 248, 0.14), transparent 62%), linear-gradient(180deg, #0B111E 0%, #121B31 52%, #1D2B4A 100%)',
+          }
+        : {
+            backgroundImage:
+              'radial-gradient(ellipse 46% 24% at 83% 12%, rgba(255, 250, 232, 0.9), transparent 72%), linear-gradient(180deg, #FFFBF0 0%, #FCEAD2 24%, #F7CFA2 52%, #EAB079 76%, #D78449 90%, #C67339 100%)',
+          }
+    : undefined;
 
-  const topBtnStyle: React.CSSProperties = isGolden
+  const glassStyle: React.CSSProperties = isGolden
     ? {
-        backgroundColor: 'rgba(245, 196, 81, 0.14)',
-        borderColor: 'rgba(245, 196, 81, 0.45)',
-        color: '#FFD166',
+        backgroundColor: 'rgba(20, 16, 8, 0.62)',
+        borderColor: 'rgba(245, 196, 81, 0.28)',
+        color: '#FFF8E5',
       }
     : isDark
       ? {
-          backgroundColor: 'rgba(255, 255, 255, 0.08)',
-          borderColor: 'rgba(212, 168, 83, 0.28)',
-          color: '#F5C451',
+          backgroundColor: 'rgba(18, 26, 44, 0.62)',
+          borderColor: 'rgba(229, 188, 102, 0.22)',
+          color: '#F8FAFC',
         }
       : {
-          backgroundColor: 'rgba(255, 252, 247, 0.72)',
-          borderColor: 'rgba(130, 88, 58, 0.24)',
-          color: '#4E3122',
+          backgroundColor: 'rgba(255, 251, 242, 0.62)',
+          borderColor: 'rgba(92, 50, 28, 0.24)',
+          color: '#28130B',
         };
 
-  const utilityBarStyle: React.CSSProperties = isGolden
+  const railStyle: React.CSSProperties = isGolden
     ? {
-        backgroundColor: 'rgba(18, 15, 8, 0.78)',
-        borderColor: 'rgba(245, 196, 81, 0.42)',
-        color: '#FFF7DF',
+        backgroundColor: 'rgba(20, 16, 8, 0.64)',
+        borderColor: 'rgba(245, 196, 81, 0.24)',
+        color: '#FFF8E5',
       }
     : isDark
       ? {
-          backgroundColor: 'rgba(23, 28, 41, 0.82)',
-          borderColor: 'rgba(212, 168, 83, 0.28)',
-          color: '#FFFFFF',
+          backgroundColor: 'rgba(18, 26, 44, 0.62)',
+          borderColor: 'rgba(229, 188, 102, 0.2)',
+          color: '#F8FAFC',
         }
       : {
-          backgroundColor: 'rgba(255, 250, 244, 0.78)',
-          borderColor: 'rgba(130, 88, 58, 0.25)',
-          color: '#341D13',
+          backgroundColor: 'rgba(255, 250, 241, 0.64)',
+          borderColor: 'rgba(92, 50, 28, 0.2)',
+          color: '#28130B',
         };
+
+  const activeSegStyle: React.CSSProperties = {
+    backgroundColor: isGolden ? '#F5C451' : isDark ? '#E5BC66' : '#32150A',
+    color: isGolden || isDark ? '#0B111E' : '#FFFBF4',
+  };
+
+  const ctaStyle: React.CSSProperties = {
+    backgroundColor: isGolden ? '#F5C451' : isDark ? '#E5BC66' : '#B84A27',
+    color: isGolden || isDark ? '#0B111E' : '#FFFDF9',
+  };
 
   return (
-    <div
-      className="flex-1 flex flex-col min-h-full transition-colors pb-[86px]"
-      style={{ background: sceneBackground }}
-    >
-      {/* Minimal Top Bar, Section Switcher & Scrollable Dhikr Selector */}
-      <header className="w-full max-w-[960px] mx-auto px-4 pt-3 pb-1 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenStatistics}
-              className="w-11 h-11 rounded-2xl border flex items-center justify-center backdrop-blur-md transition-transform duration-150 active:scale-95 cursor-pointer shrink-0"
-              style={topBtnStyle}
-              aria-label={t('statistics') || 'الإحصائيات'}
-              title={t('statistics') || 'الإحصائيات'}
-            >
-              <BarChart3 size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenLeaderboard(false)}
-              className="w-11 h-11 rounded-2xl border flex items-center justify-center backdrop-blur-md transition-transform duration-150 active:scale-95 cursor-pointer shrink-0"
-              style={
-                leaderboard.myRank
-                  ? {
-                      ...topBtnStyle,
-                      borderColor: isGolden ? '#F5C451' : '#D4A853',
-                    }
-                  : topBtnStyle
-              }
-              aria-label={`المسبّحون ولوحة المتصدرين (${totalTasbihParticipants})`}
-              title={`المسبّحون ولوحة المتصدرين (${totalTasbihParticipants})`}
-            >
-              <Trophy size={17} />
-            </button>
-          </div>
+    <div className="relative flex-1 flex flex-col min-h-full w-full overflow-x-clip">
+      {/* Full-viewport atmospheric sky backdrop (z-0 inside ThemedBackground so it never hides behind opaque fill) */}
+      {hasDefaultBackground && tasbihSkyStyle && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none z-0"
+          style={tasbihSkyStyle}
+        />
+      )}
 
-          {/* Counter / Library Section Switcher */}
-          <div
-            role="tablist"
-            aria-label={isArabic ? 'أقسام شاشة التسبيح' : 'Tasbih sections'}
-            className="flex items-center gap-1 p-1 rounded-2xl border backdrop-blur-md shrink-0"
-            style={topBtnStyle}
+      {/* Minimal Floating Top Bar */}
+      <header className="relative z-20 w-full max-w-6xl mx-auto px-3 sm:px-5 pt-1.5 pb-0.5 flex items-center justify-between gap-2 shrink-0">
+        {/* Segmented Counter / Library Switcher */}
+        <div
+          role="tablist"
+          aria-label={isArabic ? 'أقسام شاشة التسبيح' : 'Tasbih sections'}
+          className="inline-flex items-center gap-0.5 p-0.5 rounded-xl border backdrop-blur-md shrink-0"
+          style={glassStyle}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'counter'}
+            onClick={() => {
+              if (settings.vibration && activeSection !== 'counter') {
+                hapticService.trigger('select');
+              }
+              setActiveSection('counter');
+            }}
+            className="min-h-[30px] px-3 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+            style={activeSection === 'counter' ? activeSegStyle : { color: glassStyle.color }}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSection === 'counter'}
-              onClick={() => {
-                if (settings.vibration && activeSection !== 'counter') {
-                  hapticService.trigger('select');
-                }
-                setActiveSection('counter');
-              }}
-              className="min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
-              style={
-                activeSection === 'counter'
-                  ? {
-                      backgroundColor: isGolden
-                        ? '#F5C451'
-                        : isDark
-                          ? '#D4A853'
-                          : '#3A1F14',
-                      color: isGolden
-                        ? '#0B0A07'
-                        : isDark
-                          ? '#171C29'
-                          : '#FFF8F0',
-                    }
-                  : { color: topBtnStyle.color }
+            {isArabic ? 'المسبحة' : 'Counter'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'library'}
+            onClick={() => {
+              if (settings.vibration && activeSection !== 'library') {
+                hapticService.trigger('select');
               }
-            >
-              {isArabic ? 'المسبحة' : 'Counter'}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeSection === 'library'}
-              onClick={() => {
-                if (settings.vibration && activeSection !== 'library') {
-                  hapticService.trigger('select');
-                }
-                setActiveSection('library');
-              }}
-              className="min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
-              style={
-                activeSection === 'library'
-                  ? {
-                      backgroundColor: isGolden
-                        ? '#F5C451'
-                        : isDark
-                          ? '#D4A853'
-                          : '#3A1F14',
-                      color: isGolden
-                        ? '#0B0A07'
-                        : isDark
-                          ? '#171C29'
-                          : '#FFF8F0',
-                    }
-                  : { color: topBtnStyle.color }
-              }
-            >
-              <BookOpen size={13} />
-              <span>{isArabic ? 'المكتبة' : 'Library'}</span>
-            </button>
-          </div>
+              setActiveSection('library');
+            }}
+            className="min-h-[30px] px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+            style={activeSection === 'library' ? activeSegStyle : { color: glassStyle.color }}
+          >
+            <BookOpen size={12} />
+            <span>{isArabic ? 'المكتبة' : 'Library'}</span>
+          </button>
+        </div>
 
+        {/* Quiet Quick Actions */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenStatistics}
+            className="md:hidden w-8 h-8 rounded-lg border inline-flex items-center justify-center backdrop-blur-md transition-transform duration-150 active:scale-95 cursor-pointer shrink-0"
+            style={glassStyle}
+            aria-label={t('statistics') || 'الإحصائيات'}
+            title={t('statistics') || 'الإحصائيات'}
+          >
+            <BarChart3 size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenLeaderboard}
+            className="w-8 h-8 rounded-lg border inline-flex items-center justify-center backdrop-blur-md transition-transform duration-150 active:scale-95 cursor-pointer shrink-0"
+            style={
+              leaderboard.myRank
+                ? {
+                    ...glassStyle,
+                    borderColor: accentColor,
+                  }
+                : glassStyle
+            }
+            aria-label={isArabic ? 'لوحة المتصدرين' : 'Leaderboard'}
+            title={isArabic ? 'لوحة المتصدرين' : 'Leaderboard'}
+          >
+            <Trophy size={14} />
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -345,55 +315,87 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
               }
               setShowAddModal(true);
             }}
-            className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-sm transition-transform duration-150 active:scale-95 cursor-pointer shrink-0"
-            style={{
-              backgroundColor: isGolden ? '#F5C451' : isDark ? '#D4A853' : '#B95729',
-              color: isGolden || isDark ? '#0B0A07' : '#FFFDF9',
-            }}
+            className="h-8 px-2.5 sm:px-3 rounded-lg inline-flex items-center justify-center gap-1 text-[11px] shadow-sm transition-transform duration-150 active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+            style={ctaStyle}
             aria-label={t('addNewTasbih') || 'إضافة تسبيح جديد'}
             title={t('addNewTasbih') || 'إضافة تسبيح جديد'}
           >
-            <Plus size={19} strokeWidth={2.5} />
+            <Plus size={16} strokeWidth={2.5} />
+            <span className="hidden sm:inline text-xs font-bold">
+              {isArabic ? 'إضافة ذكر' : 'Add Dhikr'}
+            </span>
           </button>
         </div>
+      </header>
 
-        {/* Compact Scrollable Dhikr Selector (shown in Counter view) */}
-        {activeSection === 'counter' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5">
+      {activeSection === 'library' ? (
+        <div className="relative z-10 flex-1 w-full pb-[74px] md:pb-6">
+          <Suspense fallback={null}>
+            <TasbihDhikrLibrarySection
+              dhikrList={dhikrList}
+              activeDhikrIndex={activeDhikrIndex}
+              isArabic={isArabic}
+              vibrationEnabled={settings.vibration}
+              onSwitchToDhikr={(idx) => {
+                setActiveDhikr(idx);
+                setActiveSection('counter');
+              }}
+              onSavePreset={(preset, activate) => {
+                const result = saveDhikrPreset(preset, activate);
+                if (activate) {
+                  setActiveSection('counter');
+                }
+                return result;
+              }}
+              onUpdateTarget={(id, nextTarget) => {
+                updateDhikrTarget(id, nextTarget, false);
+              }}
+              onDeleteSavedDhikr={(id) => {
+                deleteCustomDhikr(id);
+                showToast(
+                  isArabic ? 'تمت إزالة الذكر من المحفوظات' : 'Removed from saved presets',
+                  'info'
+                );
+              }}
+              onOpenAddCustomModal={() => setShowAddModal(true)}
+              onPresetSavedToast={(msg) => showToast(msg, 'success')}
+            />
+          </Suspense>
+        </div>
+      ) : (
+        <main className="relative z-10 flex-1 w-full flex flex-col min-h-0">
+          {/* Mobile Horizontal Underline Dhikr Ribbon (zero pill clutter) */}
+          <nav
+            aria-label={isArabic ? 'الأذكار النشطة' : 'Active Adhkar'}
+            className="lg:hidden relative z-20 shrink-0 flex items-center gap-4 overflow-x-auto no-scrollbar px-4 pt-1 pb-2"
+          >
             {dhikrList.map((item, idx) => {
               const selected = idx === activeDhikrIndex;
               const isCustom = item.id.startsWith('custom-');
               return (
-                <div key={item.id} className="relative shrink-0 flex items-center">
+                <div key={item.id} className="relative shrink-0 flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setActiveDhikr(idx)}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all duration-150 whitespace-nowrap cursor-pointer ${
-                      isCustom && selected ? 'pe-8' : ''
-                    }`}
-                    style={
-                      selected
-                        ? isGolden
-                          ? {
-                              backgroundColor: '#F5C451',
-                              borderColor: '#F5C451',
-                              color: '#0B0A07',
-                            }
-                          : isDark
-                            ? {
-                                backgroundColor: '#D4A853',
-                                borderColor: '#D4A853',
-                                color: '#171C29',
-                              }
-                            : {
-                                backgroundColor: '#3A1F14',
-                                borderColor: '#3A1F14',
-                                color: '#FFF8F0',
-                              }
-                        : topBtnStyle
-                    }
+                    onClick={() => {
+                      if (settings.vibration && !selected) {
+                        hapticService.trigger('select');
+                      }
+                      setActiveDhikr(idx);
+                    }}
+                    className="relative py-1.5 text-[13px] font-bold whitespace-nowrap cursor-pointer transition-opacity"
+                    style={{
+                      color: selected ? inkColor : mutedInk,
+                      opacity: selected ? 1 : 0.78,
+                    }}
                   >
-                    {item.arabicText}
+                    <span>{item.arabicText}</span>
+                    {selected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
+                        style={{ backgroundColor: accentColor }}
+                      />
+                    )}
                   </button>
                   {isCustom && selected && (
                     <button
@@ -402,328 +404,179 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
                         e.stopPropagation();
                         deleteCustomDhikr(item.id);
                       }}
-                      className="absolute end-1.5 w-6 h-6 rounded-lg flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer"
-                      style={{
-                        color: isGolden ? '#0B0A07' : isDark ? '#171C29' : '#FFF8F0',
-                      }}
+                      className="w-7 h-7 rounded-lg inline-flex items-center justify-center opacity-75 hover:opacity-100 cursor-pointer"
+                      style={{ color: mutedInk }}
                       aria-label={t('delete') || 'حذف الذكر'}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={13} />
                     </button>
                   )}
                 </div>
               );
             })}
-          </div>
-        )}
-      </header>
+          </nav>
 
-      {activeSection === 'library' ? (
-        <Suspense fallback={null}>
-          <TasbihDhikrLibrarySection
-            dhikrList={dhikrList}
-            activeDhikrIndex={activeDhikrIndex}
-            isArabic={isArabic}
-            vibrationEnabled={settings.vibration}
-            onSwitchToDhikr={(idx) => {
-              setActiveDhikr(idx);
-              setActiveSection('counter');
-            }}
-            onSavePreset={(preset, activate) => {
-              const result = saveDhikrPreset(preset, activate);
-              if (activate) {
-                setActiveSection('counter');
-              }
-              return result;
-            }}
-            onUpdateTarget={(id, nextTarget) => {
-              updateDhikrTarget(id, nextTarget, false);
-            }}
-            onDeleteSavedDhikr={(id) => {
-              deleteCustomDhikr(id);
-              showToast(
-                isArabic ? 'تمت إزالة الذكر من المحفوظات' : 'Removed from saved presets',
-                'info'
-              );
-            }}
-            onOpenAddCustomModal={() => setShowAddModal(true)}
-            onPresetSavedToast={(msg) => showToast(msg, 'success')}
-          />
-        </Suspense>
-      ) : (
-        <>
-          {/* Unified Goal Progress & Participants Deck (Single Elevation + Hairline Divider) */}
-          <div className="w-full max-w-[520px] mx-auto px-3.5 sm:px-4 pt-1 relative z-20">
-            <div
-              className="rounded-2xl border backdrop-blur-xl overflow-hidden surface-card divide-y"
-              style={{
-                ...utilityBarStyle,
-                borderColor: utilityBarStyle.borderColor,
-              }}
-            >
-              <DailyGoalProgressRing
-                todayCount={todayStats.count}
-                dailyGoal={settings.dailyGoal || 100}
-                vibrationEnabled={settings.vibration}
-                onUpdateDailyGoal={(nextGoal) => updateSettings({ dailyGoal: nextGoal })}
-                onOpenStatistics={onOpenStatistics}
-              />
+          {/* Full-Bleed Sanctuary Stage + Desktop Active Adhkar Companion Rail */}
+          <div className="relative flex-1 w-full flex flex-col lg:grid lg:grid-cols-12 min-h-0">
+            {/* Primary Focal Column: Quiet Luminous Tasbih Sanctuary */}
+            <section className="relative flex-1 lg:col-span-8 flex flex-col min-h-[calc(100dvh-165px)] md:min-h-[calc(100dvh-120px)]">
+              {activeDhikr ? (
+                <TasbihSceneCanvas
+                  dhikr={activeDhikr}
+                  onTap={handleTap}
+                  onSelectTargetCount={(preset) => {
+                    updateDhikrTarget(activeDhikr.id, preset, true);
+                  }}
+                  showTransliteration={settings.showTransliteration}
+                  showTranslation={settings.showTranslation}
+                  isArabic={isArabic}
+                  characterId={settings.tasbihCharacterId}
+                  vibrationEnabled={settings.vibration}
+                  onToggleVibration={() => {
+                    const next = !settings.vibration;
+                    updateSettings({ vibration: next });
+                    if (next) {
+                      hapticService.trigger('tap');
+                    } else {
+                      hapticService.cancel();
+                    }
+                  }}
+                  onDecrement={decrementDhikr}
+                  onReset={handleReset}
+                />
+              ) : (
+                <div className="flex-1 flex items-center justify-center px-6 py-12">
+                  <p className="text-base font-bold" style={{ color: inkColor }}>
+                    {t('noTasbihAvailable') || 'لا يوجد أذكار متاحة'}
+                  </p>
+                </div>
+              )}
+            </section>
 
+            {/* Desktop Companion Rail: Clean Frosted Active Adhkar List with 2px Progress Tracks */}
+            <aside className="hidden lg:flex lg:col-span-4 flex-col justify-center p-5 xl:p-8 z-20">
               <div
-                className="px-3.5 py-1.5 flex items-center justify-between gap-2"
-                style={{ borderColor: utilityBarStyle.borderColor }}
+                className="flex flex-col rounded-2xl border backdrop-blur-xl overflow-hidden max-h-[calc(100dvh-170px)]"
+                style={railStyle}
               >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div
+                  className="px-5 py-4 border-b flex items-center justify-between gap-2 shrink-0"
+                  style={{ borderColor: railStyle.borderColor }}
+                >
+                  <span className="text-sm font-bold">
+                    {isArabic ? 'الأذكار النشطة' : 'Active Adhkar'}
+                  </span>
                   <button
                     type="button"
-                    onClick={() => handleOpenLeaderboard(false)}
-                    className="min-h-[36px] flex items-center gap-1.5 text-xs font-extrabold shrink-0 text-start cursor-pointer hover:opacity-85 transition-opacity"
-                    aria-label={`عدد المسبّحين: ${totalTasbihParticipants}`}
+                    onClick={() => setActiveSection('library')}
+                    className="text-xs font-bold hover:underline cursor-pointer whitespace-nowrap"
+                    style={{ color: accentColor }}
                   >
-                    <Users
-                      size={14}
-                      className="shrink-0"
-                      style={{
-                        color: isGolden ? '#FFD166' : isDark ? '#D4A853' : '#B95729',
-                      }}
-                    />
-                    <span>
-                      {isArabic ? 'المسبّحون:' : 'Users:'}{' '}
-                      <strong
-                        className="tabular-nums"
+                    {isArabic ? 'تصفح المكتبة' : 'Browse Library'}
+                  </button>
+                </div>
+
+                <div
+                  className="flex-1 overflow-y-auto divide-y"
+                  style={{ borderColor: railStyle.borderColor }}
+                >
+                  {dhikrList.map((item, idx) => {
+                    const selected = idx === activeDhikrIndex;
+                    const isCustom = item.id.startsWith('custom-');
+                    const itemPct = Math.min(100, Math.round((item.count / Math.max(1, item.targetCount || 1)) * 100));
+                    return (
+                      <div
+                        key={item.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          if (settings.vibration && !selected) {
+                            hapticService.trigger('select');
+                          }
+                          setActiveDhikr(idx);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setActiveDhikr(idx);
+                          }
+                        }}
+                        className="px-5 py-3.5 flex flex-col gap-2 cursor-pointer transition-colors"
                         style={{
-                          color: isGolden ? '#FFD166' : isDark ? '#D4A853' : '#B95729',
+                          borderColor: railStyle.borderColor,
+                          backgroundColor: selected
+                            ? isGolden
+                              ? 'rgba(245, 196, 81, 0.14)'
+                              : isDark
+                                ? 'rgba(229, 188, 102, 0.14)'
+                                : 'rgba(184, 74, 39, 0.1)'
+                            : 'transparent',
                         }}
                       >
-                        {totalTasbihParticipants}
-                      </strong>
-                    </span>
-                  </button>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className="text-sm font-bold truncate"
+                              style={{ color: selected ? accentColor : inkColor }}
+                            >
+                              {item.arabicText}
+                            </p>
+                            {item.transliteration && (
+                              <p className="text-xs opacity-65 truncate mt-0.5">
+                                {item.transliteration}
+                              </p>
+                            )}
+                          </div>
 
-                  <span className="opacity-35 shrink-0" aria-hidden="true">
-                    ·
-                  </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className="text-xs font-bold tabular-nums"
+                              style={{ color: selected ? accentColor : mutedInk }}
+                            >
+                              {item.count}/{item.targetCount}
+                            </span>
+                            {isCustom && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  deleteCustomDhikr(item.id);
+                                }}
+                                className="w-7 h-7 rounded-lg inline-flex items-center justify-center opacity-65 hover:opacity-100 cursor-pointer"
+                                aria-label={t('delete') || 'حذف الذكر'}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
 
-                  <span className="flex items-center gap-1 text-[11px] font-bold opacity-80 truncate min-w-0">
-                    <User size={12} className="shrink-0" />
-                    <span className="truncate">{tasbihUsers.activeUser.name}</span>
-                  </span>
+                        <div
+                          className="w-full h-[2px] rounded-full overflow-hidden"
+                          style={{
+                            backgroundColor: isGolden
+                              ? 'rgba(245, 196, 81, 0.16)'
+                              : isDark
+                                ? 'rgba(255, 255, 255, 0.12)'
+                                : 'rgba(92, 50, 28, 0.12)',
+                          }}
+                        >
+                          <div
+                            className="h-full rounded-full transition-[width] duration-200 ease-out"
+                            style={{
+                              width: `${itemPct}%`,
+                              backgroundColor: selected ? accentColor : mutedInk,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleOpenLeaderboard(true)}
-                  className="min-h-[34px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-transform active:scale-95 whitespace-nowrap"
-                  style={{
-                    borderColor: isGolden
-                      ? 'rgba(245, 196, 81, 0.38)'
-                      : isDark
-                        ? 'rgba(212, 168, 83, 0.28)'
-                        : 'rgba(130, 88, 58, 0.24)',
-                    color: isGolden ? '#FFD166' : isDark ? '#D4A853' : '#B95729',
-                    backgroundColor: isGolden
-                      ? 'rgba(245, 196, 81, 0.1)'
-                      : isDark
-                        ? 'rgba(212, 168, 83, 0.1)'
-                        : 'rgba(185, 87, 41, 0.08)',
-                  }}
-                  aria-label={isArabic ? 'إضافة مستخدم' : 'Add user'}
-                >
-                  <UserPlus size={12} />
-                  <span>{isArabic ? 'إضافة مستخدم' : 'Add User'}</span>
-                </button>
               </div>
-            </div>
+            </aside>
           </div>
-
-          {/* Faithful Full-Scene Tasbih Canvas */}
-          {activeDhikr ? (
-            <TasbihSceneCanvas
-              dhikr={activeDhikr}
-              onTap={handleTap}
-              onSelectTargetCount={(preset) => {
-                updateDhikrTarget(activeDhikr.id, preset, true);
-              }}
-              showTransliteration={settings.showTransliteration}
-              showTranslation={settings.showTranslation}
-              isArabic={isArabic}
-            />
-          ) : (
-            <div className="flex-1 flex items-center justify-center px-4">
-              <div
-                className="rounded-2xl p-8 text-center border"
-                style={utilityBarStyle}
-              >
-                {t('noTasbihAvailable') || 'لا يوجد أذكار متاحة'}
-              </div>
-            </div>
-          )}
-
-          {/* Low-volume Relaxing Focus Chant Audio Loop & Sleek Glass Utility Bar */}
-          {activeDhikr && (
-            <>
-              <TasbihFocusAudioBar
-                activeDhikrArabic={activeDhikr.arabicText}
-                activeDhikrTransliteration={activeDhikr.transliteration}
-                isArabic={isArabic}
-                vibrationEnabled={settings.vibration}
-              />
-              <div className="w-full max-w-[520px] mx-auto px-3.5 sm:px-4 pb-1 relative z-20">
-                <div
-                  className="rounded-2xl border backdrop-blur-xl px-2 py-1 flex items-center justify-between gap-1.5 surface-card"
-                  style={utilityBarStyle}
-                >
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => updateSettings({ sound: !settings.sound })}
-                      className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0"
-                      style={{
-                        backgroundColor: settings.sound
-                          ? isGolden
-                            ? 'rgba(245, 196, 81, 0.22)'
-                            : isDark
-                              ? 'rgba(212, 168, 83, 0.2)'
-                              : 'rgba(185, 87, 41, 0.14)'
-                          : 'transparent',
-                        color: settings.sound
-                          ? isGolden
-                            ? '#FFD166'
-                            : isDark
-                              ? '#D4A853'
-                              : '#B95729'
-                          : 'currentColor',
-                        opacity: settings.sound ? 1 : 0.55,
-                      }}
-                      aria-label={t('sound') || 'صوت التسبيح'}
-                      title={t('sound') || 'صوت التسبيح'}
-                    >
-                      {settings.sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (settings.vibration) {
-                          hapticService.trigger('select');
-                        }
-                        setShowSoundLibraryModal(true);
-                      }}
-                      className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 relative"
-                      style={{
-                        backgroundColor: isGolden
-                          ? 'rgba(245, 196, 81, 0.14)'
-                          : isDark
-                            ? 'rgba(212, 168, 83, 0.14)'
-                            : 'rgba(185, 87, 41, 0.1)',
-                        color: isGolden
-                          ? '#FFD166'
-                          : isDark
-                            ? '#D4A853'
-                            : '#B95729',
-                      }}
-                      aria-label={
-                        isArabic
-                          ? `مكتبة الأصوات · ${activeSoundPreset.nameAr}`
-                          : `Sound Library · ${activeSoundPreset.nameEn}`
-                      }
-                      title={
-                        isArabic
-                          ? `مكتبة الأصوات (${activeSoundPreset.nameAr})`
-                          : `Sound Library (${activeSoundPreset.nameEn})`
-                      }
-                    >
-                      <ListMusic size={16} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !settings.vibration;
-                        updateSettings({ vibration: next });
-                        if (next) {
-                          hapticService.trigger('tap');
-                        } else {
-                          hapticService.cancel();
-                        }
-                      }}
-                      className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0"
-                      style={{
-                        backgroundColor: settings.vibration
-                          ? isGolden
-                            ? 'rgba(245, 196, 81, 0.22)'
-                            : isDark
-                              ? 'rgba(212, 168, 83, 0.2)'
-                              : 'rgba(185, 87, 41, 0.14)'
-                          : 'transparent',
-                        color: settings.vibration
-                          ? isGolden
-                            ? '#FFD166'
-                            : isDark
-                              ? '#D4A853'
-                              : '#B95729'
-                          : 'currentColor',
-                        opacity: settings.vibration ? 1 : 0.55,
-                      }}
-                      aria-label={t('vibration') || 'الاهتزاز'}
-                      title={t('vibration') || 'الاهتزاز'}
-                    >
-                      {settings.vibration ? <Vibrate size={17} /> : <VibrateOff size={17} />}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={onOpenStatistics}
-                    className="min-h-[40px] sm:min-h-[44px] px-2 sm:px-3 py-1 rounded-xl flex items-center gap-1.5 text-[11.5px] sm:text-xs font-extrabold tabular-nums cursor-pointer hover:opacity-85 transition-opacity min-w-0"
-                  >
-                    <span className="flex items-center gap-1 truncate">
-                      <Sparkles
-                        size={12}
-                        className="shrink-0"
-                        color={isGolden ? '#FFD166' : isDark ? '#D4A853' : '#B95729'}
-                      />
-                      <span className="truncate">
-                        {t('today') || 'اليوم'}: {todayStats.count}
-                      </span>
-                    </span>
-                    <span className="opacity-35 shrink-0">·</span>
-                    <span className="flex items-center gap-1 shrink-0">
-                      <Flame size={12} className="text-amber-500 shrink-0" />
-                      <span>
-                        {streak} {t('days') || 'يوم'}
-                      </span>
-                    </span>
-                  </button>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={decrementDhikr}
-                      disabled={activeDhikr.count <= 0}
-                      className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center disabled:opacity-35 transition-opacity cursor-pointer shrink-0"
-                      aria-label={t('undo') || 'تراجع'}
-                      title={t('undo') || 'تراجع'}
-                    >
-                      <Minus size={16} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleReset}
-                      disabled={activeDhikr.count <= 0}
-                      className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center disabled:opacity-35 transition-opacity cursor-pointer shrink-0"
-                      aria-label={t('reset') || 'تصفير'}
-                      title={t('reset') || 'تصفير'}
-                    >
-                      <RotateCcw size={15} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-        </>
+        </main>
       )}
 
       {/* Add Custom Dhikr Modal */}
@@ -735,7 +588,7 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
           <form
             onSubmit={handleAddSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl border"
+            className="w-full max-w-[360px] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border"
             style={{
               backgroundColor: theme.card,
               color: theme.text,
@@ -743,11 +596,12 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
             }}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-extrabold">{t('addNewTasbih') || 'إضافة تسبيح جديد'}</h3>
+              <h3 className="text-base font-bold">{t('addNewTasbih') || 'إضافة تسبيح جديد'}</h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                aria-label={t('cancel') || 'إغلاق'}
               >
                 <X size={18} />
               </button>
@@ -810,7 +664,7 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
                         setTargetCount(preset);
                         if (settings.vibration) hapticService.trigger('select');
                       }}
-                      className="flex-1 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                      className="flex-1 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums"
                       style={
                         targetCount === preset
                           ? {
@@ -831,7 +685,7 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
                   max={100000}
                   value={targetCount}
                   onChange={(e) => setTargetCount(Number(e.target.value) || 100)}
-                  className="w-full px-3.5 py-2 rounded-xl border bg-transparent text-sm focus:outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm focus:outline-none tabular-nums"
                   style={{ borderColor: theme.border, color: theme.text }}
                 />
               </div>
@@ -856,6 +710,7 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
                         backgroundColor: c,
                         borderColor: selectedColor === c ? theme.accent : 'transparent',
                       }}
+                      aria-label={c}
                     />
                   ))}
                 </div>
@@ -887,10 +742,8 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
         {showLeaderboardModal && (
           <TasbihLeaderboardModal
             open={showLeaderboardModal}
-            initialShowAddUser={openAddUserDirectly}
             onClose={() => {
               setShowLeaderboardModal(false);
-              setOpenAddUserDirectly(false);
             }}
             user={leaderboard.user}
             authReady={leaderboard.authReady}
@@ -919,21 +772,6 @@ export function TasbihPage({ onOpenStatistics }: TasbihPageProps) {
             onSyncNow={leaderboard.syncScore}
             onUpdateDisplayName={leaderboard.updateDisplayName}
             onLeaveLeaderboard={leaderboard.leaveLeaderboard}
-          />
-        )}
-
-        {showSoundLibraryModal && (
-          <TasbihSoundLibraryModal
-            open={showSoundLibraryModal}
-            onClose={() => setShowSoundLibraryModal(false)}
-            selectedSoundId={activeTapSoundId}
-            soundEnabled={settings.sound}
-            vibrationEnabled={settings.vibration}
-            isArabic={isArabic}
-            onSelectSound={(tapSoundId) =>
-              updateSettings({ tapSoundId, sound: true })
-            }
-            onToggleSound={() => updateSettings({ sound: !settings.sound })}
           />
         )}
       </Suspense>

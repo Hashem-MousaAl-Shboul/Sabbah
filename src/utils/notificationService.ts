@@ -10,6 +10,8 @@ const REMINDER_STORAGE_KEYS = {
   LAST_DAILY_TASBIH: 'tasbih_last_daily_tasbih_notif',
 } as const;
 
+let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+
 export function getLocalDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -24,15 +26,79 @@ export function getNotificationPermission(): BrowserNotificationPermission {
   return Notification.permission;
 }
 
+export async function registerNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (
+    typeof window === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator)
+  ) {
+    return null;
+  }
+  if (import.meta.env?.MODE === 'test') {
+    return null;
+  }
+  if (!swRegistrationPromise) {
+    swRegistrationPromise = navigator.serviceWorker
+      .register('/sw.js', { scope: '/' })
+      .catch(() => null);
+  }
+  return swRegistrationPromise;
+}
+
+export function subscribeNotificationPermissionChange(
+  onChange: (perm: BrowserNotificationPermission) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const sync = () => {
+    onChange(getNotificationPermission());
+  };
+
+  let permStatus: PermissionStatus | null = null;
+  let active = true;
+
+  if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+    void navigator.permissions
+      .query({ name: 'notifications' as PermissionName })
+      .then((status) => {
+        if (!active) return;
+        permStatus = status;
+        status.onchange = sync;
+      })
+      .catch(() => {
+        // Ignore Permissions API restrictions
+      });
+  }
+
+  window.addEventListener('focus', sync);
+  document.addEventListener('visibilitychange', sync);
+
+  return () => {
+    active = false;
+    if (permStatus) {
+      permStatus.onchange = null;
+    }
+    window.removeEventListener('focus', sync);
+    document.removeEventListener('visibilitychange', sync);
+  };
+}
+
 export async function requestNotificationPermission(): Promise<BrowserNotificationPermission> {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
   try {
-    if (Notification.permission === 'granted' || Notification.permission === 'denied') {
-      return Notification.permission;
+    if (Notification.permission === 'granted') {
+      void registerNotificationServiceWorker();
+      return 'granted';
+    }
+    if (Notification.permission === 'denied') {
+      return 'denied';
     }
     const result = await Notification.requestPermission();
+    if (result === 'granted') {
+      void registerNotificationServiceWorker();
+    }
     return result;
   } catch {
     return Notification.permission;
@@ -53,7 +119,7 @@ export function clearTodayReminderMarkers(
   }
 }
 
-function parseTimeToMinutes(hhmm: string): number | null {
+export function parseTimeToMinutes(hhmm: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm || '').trim());
   if (!match) return null;
   const hours = Number(match[1]);
@@ -72,17 +138,44 @@ function parseTimeToMinutes(hhmm: string): number | null {
 }
 
 /**
- * Returns milliseconds remaining until the next occurrence of HH:MM in local time.
+ * Returns milliseconds remaining until the next occurrence of HH:MM:00 in local time.
  */
-export function getMsUntilNextLocalTime(hhmm: string): number | null {
+export function getMsUntilNextLocalTime(
+  hhmm: string,
+  now: Date = new Date()
+): number | null {
   const mins = parseTimeToMinutes(hhmm);
   if (mins === null) return null;
-  const now = new Date();
-  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.floor(mins / 60), mins % 60, 0, 50);
+  const target = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    Math.floor(mins / 60),
+    mins % 60,
+    0,
+    50
+  );
   if (target.getTime() <= now.getTime()) {
     target.setDate(target.getDate() + 1);
   }
   return Math.max(250, target.getTime() - now.getTime());
+}
+
+/**
+ * Returns the shortest delay (in ms) until the next occurrence of any valid HH:MM time.
+ */
+export function getNextScheduledDelayMs(
+  times: string[],
+  now: Date = new Date()
+): number | null {
+  let shortest: number | null = null;
+  for (const time of times) {
+    const ms = getMsUntilNextLocalTime(time, now);
+    if (ms !== null && (shortest === null || ms < shortest)) {
+      shortest = ms;
+    }
+  }
+  return shortest;
 }
 
 export function sendAppNotification(options: {
@@ -96,27 +189,39 @@ export function sendAppNotification(options: {
   if (Notification.permission !== 'granted') {
     return false;
   }
+
+  const notifOptions: NotificationOptions = {
+    body: options.body,
+    tag: options.tag,
+    icon: '/assets/images/icon.png',
+    badge: '/assets/images/favicon.png',
+    dir: 'rtl',
+    lang: 'ar',
+  };
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    void registerNotificationServiceWorker()
+      .then((reg) => {
+        if (reg && typeof reg.showNotification === 'function') {
+          return reg.showNotification(options.title, notifOptions);
+        }
+        new Notification(options.title, notifOptions);
+        return undefined;
+      })
+      .catch(() => {
+        try {
+          new Notification(options.title, notifOptions);
+        } catch {
+          // Ignore browser restrictions in background/iframe contexts
+        }
+      });
+    return true;
+  }
+
   try {
-    new Notification(options.title, {
-      body: options.body,
-      tag: options.tag,
-      icon: '/assets/images/favicon.png',
-    });
+    new Notification(options.title, notifOptions);
     return true;
   } catch {
-    // Fallback to Service Worker registration notification if available
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      void navigator.serviceWorker.ready
-        .then((reg) =>
-          reg.showNotification(options.title, {
-            body: options.body,
-            tag: options.tag,
-            icon: '/assets/images/favicon.png',
-          })
-        )
-        .catch(() => {});
-      return true;
-    }
     return false;
   }
 }
@@ -131,21 +236,20 @@ export function checkAndTriggerScheduledReminders(params: {
   title: string;
   morningBody: string;
   eveningBody: string;
+  now?: Date;
   onInAppReminder?: (message: string) => void;
-}): void {
-  const now = new Date();
+}): boolean {
+  const now = params.now ?? new Date();
   const todayKey = getLocalDateKey(now);
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  let triggeredAny = false;
 
   if (params.notificationsEnabled) {
     const morningMinutes = parseTimeToMinutes(params.morningTime);
     if (morningMinutes !== null) {
       const lastMorning = storage.getItem(REMINDER_STORAGE_KEYS.LAST_MORNING);
-      if (
-        lastMorning !== todayKey &&
-        currentMinutes >= morningMinutes &&
-        currentMinutes <= morningMinutes + 90
-      ) {
+      const diffMins = currentMinutes - morningMinutes;
+      if (lastMorning !== todayKey && diffMins >= 0 && diffMins <= 60) {
         storage.setItem(REMINDER_STORAGE_KEYS.LAST_MORNING, todayKey);
         sendAppNotification({
           title: params.title,
@@ -153,17 +257,15 @@ export function checkAndTriggerScheduledReminders(params: {
           tag: `sabbah-morning-${todayKey}`,
         });
         params.onInAppReminder?.(params.morningBody);
+        triggeredAny = true;
       }
     }
 
     const eveningMinutes = parseTimeToMinutes(params.eveningTime);
     if (eveningMinutes !== null) {
       const lastEvening = storage.getItem(REMINDER_STORAGE_KEYS.LAST_EVENING);
-      if (
-        lastEvening !== todayKey &&
-        currentMinutes >= eveningMinutes &&
-        currentMinutes <= eveningMinutes + 90
-      ) {
+      const diffMins = currentMinutes - eveningMinutes;
+      if (lastEvening !== todayKey && diffMins >= 0 && diffMins <= 60) {
         storage.setItem(REMINDER_STORAGE_KEYS.LAST_EVENING, todayKey);
         sendAppNotification({
           title: params.title,
@@ -171,6 +273,7 @@ export function checkAndTriggerScheduledReminders(params: {
           tag: `sabbah-evening-${todayKey}`,
         });
         params.onInAppReminder?.(params.eveningBody);
+        triggeredAny = true;
       }
     }
   }
@@ -179,11 +282,8 @@ export function checkAndTriggerScheduledReminders(params: {
     const tasbihMinutes = parseTimeToMinutes(params.dailyTasbihTime);
     if (tasbihMinutes !== null) {
       const lastTasbih = storage.getItem(REMINDER_STORAGE_KEYS.LAST_DAILY_TASBIH);
-      if (
-        lastTasbih !== todayKey &&
-        currentMinutes >= tasbihMinutes &&
-        currentMinutes <= tasbihMinutes + 90
-      ) {
+      const diffMins = currentMinutes - tasbihMinutes;
+      if (lastTasbih !== todayKey && diffMins >= 0 && diffMins <= 60) {
         storage.setItem(REMINDER_STORAGE_KEYS.LAST_DAILY_TASBIH, todayKey);
         sendAppNotification({
           title: params.title,
@@ -191,7 +291,10 @@ export function checkAndTriggerScheduledReminders(params: {
           tag: `sabbah-daily-tasbih-${todayKey}`,
         });
         params.onInAppReminder?.(params.dailyTasbihBody);
+        triggeredAny = true;
       }
     }
   }
+
+  return triggeredAny;
 }

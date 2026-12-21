@@ -7,7 +7,6 @@ import {
   Edit3,
   Flame,
   Loader2,
-  LogIn,
   LogOut,
   RefreshCw,
   Sparkles,
@@ -18,9 +17,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { GoogleMarkIcon } from '@/components/GoogleMarkIcon';
+import { getGoogleAuthErrorMessage } from '@/lib/firebase';
 import { useTheme } from '@/theme/useTheme';
 import { useDialog } from '@/hooks/useDialog';
 import { PROFILE_DAILY_GOAL_PRESETS } from '@/utils/dailyGoal';
+import { ensureHttpsUrl } from '@/utils/httpsUtils';
 import {
   LEADERBOARD_LIMITS,
   sanitizeDisplayName,
@@ -55,8 +57,8 @@ interface TasbihProfileModalProps {
   onRenameLocalUser: (userId: string, name: string) => void;
   onAddLocalUser: (name: string) => TasbihLocalUser;
   onSwitchLocalUser: (userId: string) => void;
-  onSignIn: () => Promise<void>;
-  onSwitchGoogleAccount: () => Promise<void>;
+  onSignIn: () => Promise<unknown>;
+  onSwitchGoogleAccount: () => Promise<unknown>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onUpdateDisplayName: (name: string) => Promise<void>;
@@ -110,7 +112,7 @@ export function TasbihProfileModal({
   onOpenLeaderboard,
 }: TasbihProfileModalProps) {
   const theme = useTheme();
-  const { showToast } = useDialog();
+  const { showToast, showConfirm } = useDialog();
   const isGolden = theme.isGolden;
   const isDarkLike = theme.isDarkLike;
 
@@ -299,12 +301,15 @@ export function TasbihProfileModal({
 
   const handleSignInClick = async () => {
     try {
-      await onSignIn();
-    } catch {
-      showToast(
-        isArabic ? 'تعذر تسجيل الدخول عبر Google' : 'Google sign-in failed',
-        'error'
-      );
+      const completed = await onSignIn();
+      if (completed) {
+        showToast(
+          isArabic ? 'تم ربط حساب Google بنجاح' : 'Google account connected',
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(getGoogleAuthErrorMessage(err, isArabic), 'error');
     }
   };
 
@@ -323,6 +328,22 @@ export function TasbihProfileModal({
     }
   };
 
+  const handleSignOutClick = () => {
+    showConfirm({
+      title: isArabic ? 'تسجيل الخروج' : 'Sign Out',
+      message: isArabic
+        ? 'هل أنت متأكد من تسجيل الخروج من حساب Google؟ ستبقى بياناتك محفوظة محلياً.'
+        : 'Are you sure you want to sign out of Google? Your local progress stays saved.',
+      confirmText: isArabic ? 'متأكد' : 'Confirm',
+      cancelText: isArabic ? 'إلغاء' : 'Cancel',
+      destructive: true,
+      icon: 'logout',
+      onConfirm: async () => {
+        await onSignOut();
+      },
+    });
+  };
+
   const accentTintBg = isGolden
     ? 'rgba(245, 196, 81, 0.16)'
     : isDarkLike
@@ -338,7 +359,7 @@ export function TasbihProfileModal({
       aria-label={isArabic ? 'الملف الشخصي في التسبيح' : 'Tasbih Profile'}
     >
       <div
-        className="w-full sm:max-w-xl max-h-[88vh] rounded-t-3xl sm:rounded-3xl border shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-lg max-h-[86vh] rounded-t-3xl sm:rounded-3xl border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: theme.card,
           color: theme.text,
@@ -347,30 +368,30 @@ export function TasbihProfileModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile Drag Handle */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
           <div
-            className="w-10 h-1.5 rounded-full opacity-35"
+            className="w-9 h-1 rounded-full opacity-35"
             style={{ backgroundColor: theme.textSecondary }}
           />
         </div>
 
         {/* Header */}
         <div
-          className="px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 py-2.5 border-b flex items-center justify-between gap-2.5 shrink-0"
           style={{ borderColor: theme.border }}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
               style={{ backgroundColor: accentTintBg, color: theme.accent }}
             >
-              <UserIcon size={20} strokeWidth={2.2} />
+              <UserIcon size={17} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold truncate">
+              <h2 className="text-sm sm:text-base font-extrabold truncate">
                 {isArabic ? 'الملف الشخصي' : 'My Profile'}
               </h2>
-              <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
+              <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
                 {isArabic
                   ? 'بيانات المسبّح والهدف اليومي والإنجازات'
                   : 'Profile summary, daily goal & milestones'}
@@ -381,37 +402,37 @@ export function TasbihProfileModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
             style={{ color: theme.textSecondary }}
             aria-label={isArabic ? 'إغلاق الملف الشخصي' : 'Close profile'}
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
           {/* Identity Card */}
           <section
-            className="rounded-2xl border p-4 space-y-3"
+            className="rounded-2xl border p-3 space-y-2.5"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
             }}
           >
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3">
               {/* Avatar */}
               <div
-                className="w-14 h-14 rounded-2xl border flex items-center justify-center overflow-hidden shrink-0 font-black text-lg"
+                className="w-11 h-11 rounded-2xl border flex items-center justify-center overflow-hidden shrink-0 font-black text-base"
                 style={{
                   backgroundColor: accentTintBg,
                   borderColor: theme.accent,
                   color: theme.accent,
                 }}
               >
-                {user?.photoURL && !photoFailed ? (
+                {ensureHttpsUrl(user?.photoURL) && !photoFailed ? (
                   <img
-                    src={user.photoURL}
+                    src={ensureHttpsUrl(user?.photoURL) || undefined}
                     alt={displayName}
                     referrerPolicy="no-referrer"
                     onError={() => setPhotoFailed(true)}
@@ -437,14 +458,14 @@ export function TasbihProfileModal({
                       )}
                       onChange={(e) => setNameInput(e.target.value)}
                       placeholder={isArabic ? 'اكتب اسمك...' : 'Your name...'}
-                      className="flex-1 min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl border bg-transparent text-sm font-bold focus:outline-none"
+                      className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1 rounded-xl border bg-transparent text-xs font-bold focus:outline-none"
                       style={{ borderColor: theme.accent, color: theme.text }}
                       autoFocus
                     />
                     <button
                       type="submit"
                       disabled={savingName}
-                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer shrink-0"
+                      className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center cursor-pointer shrink-0"
                       style={{
                         backgroundColor: theme.buttonBg,
                         color: theme.buttonText,
@@ -452,42 +473,42 @@ export function TasbihProfileModal({
                       aria-label={isArabic ? 'حفظ الاسم' : 'Save name'}
                     >
                       {savingName ? (
-                        <Loader2 size={15} className="animate-spin" />
+                        <Loader2 size={14} className="animate-spin" />
                       ) : (
-                        <Check size={16} />
+                        <Check size={14} />
                       )}
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsEditingName(false)}
-                      className="min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
+                      className="min-h-[34px] min-w-[34px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
                       style={{ borderColor: theme.border, color: theme.textSecondary }}
                       aria-label={isArabic ? 'إلغاء' : 'Cancel'}
                     >
-                      <X size={16} />
+                      <X size={14} />
                     </button>
                   </form>
                 ) : (
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-base font-extrabold truncate">{displayName}</h3>
+                    <h3 className="text-sm font-extrabold truncate">{displayName}</h3>
                     <button
                       type="button"
                       onClick={handleStartEditName}
-                      className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0"
+                      className="min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0"
                       style={{ color: theme.textSecondary }}
                       aria-label={isArabic ? 'تعديل الاسم' : 'Edit name'}
                       title={isArabic ? 'تعديل الاسم' : 'Edit name'}
                     >
-                      <Edit3 size={14} />
+                      <Edit3 size={13} />
                     </button>
                   </div>
                 )}
 
                 <div
-                  className="mt-0.5 flex items-center gap-1.5 text-xs flex-wrap"
+                  className="mt-0.5 flex items-center gap-1.5 text-[11px] flex-wrap"
                   style={{ color: theme.textSecondary }}
                 >
-                  <span className="truncate max-w-[220px]">
+                  <span className="truncate max-w-[200px]">
                     {user?.email
                       ? user.email
                       : isArabic
@@ -509,7 +530,7 @@ export function TasbihProfileModal({
             {/* Account Sync Action Row */}
             {authReady && (
               <div
-                className="pt-3 border-t flex items-center justify-between gap-2 flex-wrap"
+                className="pt-2.5 border-t flex items-center justify-between gap-2 flex-wrap"
                 style={{ borderColor: theme.border }}
               >
                 {user ? (
@@ -519,11 +540,11 @@ export function TasbihProfileModal({
                         type="button"
                         onClick={() => void handleSyncClick()}
                         disabled={isSyncing}
-                        className="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[34px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
                         style={{ borderColor: theme.border, color: theme.text }}
                       >
                         <RefreshCw
-                          size={14}
+                          size={13}
                           className={isSyncing ? 'animate-spin' : undefined}
                         />
                         <span>{isArabic ? 'مزامنة السحابة' : 'Sync Cloud'}</span>
@@ -533,27 +554,27 @@ export function TasbihProfileModal({
                         type="button"
                         onClick={() => void onSwitchGoogleAccount()}
                         disabled={isSigningIn}
-                        className="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[34px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
                         style={{ borderColor: theme.border, color: theme.accent }}
                       >
-                        <UserPlus size={14} />
+                        <UserPlus size={13} />
                         <span>{isArabic ? 'تبديل الحساب' : 'Switch Account'}</span>
                       </button>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => void onSignOut()}
-                      className="min-h-[40px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap"
+                      onClick={handleSignOutClick}
+                      className="min-h-[34px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap"
                       style={{ borderColor: theme.border, color: theme.textSecondary }}
                     >
-                      <LogOut size={14} />
+                      <LogOut size={13} />
                       <span>{isArabic ? 'خروج' : 'Sign Out'}</span>
                     </button>
                   </>
                 ) : (
                   <div className="w-full flex items-center justify-between gap-2 flex-wrap">
-                    <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+                    <p className="text-[11px] font-semibold" style={{ color: theme.textSecondary }}>
                       {isArabic
                         ? 'سجّل الدخول لحفظ إحصائياتك في السحابة'
                         : 'Sign in with Google to sync stats across devices'}
@@ -562,18 +583,18 @@ export function TasbihProfileModal({
                       type="button"
                       onClick={() => void handleSignInClick()}
                       disabled={isSigningIn}
-                      className="min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60 whitespace-nowrap shrink-0"
+                      className="min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60 whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: theme.buttonBg,
                         color: theme.buttonText,
                       }}
                     >
                       {isSigningIn ? (
-                        <Loader2 size={14} className="animate-spin" />
+                        <Loader2 size={13} className="animate-spin" />
                       ) : (
-                        <LogIn size={14} />
+                        <GoogleMarkIcon size={14} />
                       )}
-                      <span>{isArabic ? 'دخول بحساب Google' : 'Sign in with Google'}</span>
+                      <span>{isArabic ? 'ربط بحساب Google' : 'Sign in with Google'}</span>
                     </button>
                   </div>
                 )}
@@ -582,69 +603,69 @@ export function TasbihProfileModal({
           </section>
 
           {/* 4-Card Metrics Overview */}
-          <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <section className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div
-              className="rounded-2xl border p-3 text-center"
+              className="rounded-2xl border p-2.5 text-center"
               style={{
                 backgroundColor: theme.cardElevated,
                 borderColor: theme.border,
               }}
             >
-              <Sparkles size={16} className="mx-auto mb-1" style={{ color: theme.accent }} />
-              <p className="text-lg font-black tabular-nums">
+              <Sparkles size={14} className="mx-auto mb-0.5" style={{ color: theme.accent }} />
+              <p className="text-base font-black tabular-nums">
                 {formatNumber(effectiveToday)}
               </p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 {isArabic ? 'اليوم' : 'Today'}
               </p>
             </div>
 
             <div
-              className="rounded-2xl border p-3 text-center"
+              className="rounded-2xl border p-2.5 text-center"
               style={{
                 backgroundColor: theme.cardElevated,
                 borderColor: theme.border,
               }}
             >
-              <Award size={16} className="mx-auto mb-1" style={{ color: theme.accent }} />
-              <p className="text-lg font-black tabular-nums" style={{ color: theme.accent }}>
+              <Award size={14} className="mx-auto mb-0.5" style={{ color: theme.accent }} />
+              <p className="text-base font-black tabular-nums" style={{ color: theme.accent }}>
                 {formatNumber(effectiveTotal)}
               </p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 {isArabic ? 'الإجمالي' : 'Total'}
               </p>
             </div>
 
             <div
-              className="rounded-2xl border p-3 text-center"
+              className="rounded-2xl border p-2.5 text-center"
               style={{
                 backgroundColor: theme.cardElevated,
                 borderColor: theme.border,
               }}
             >
-              <Flame size={16} className="mx-auto mb-1 text-amber-500" />
-              <p className="text-lg font-black tabular-nums">{formatNumber(streak)}</p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <Flame size={14} className="mx-auto mb-0.5 text-amber-500" />
+              <p className="text-base font-black tabular-nums">{formatNumber(streak)}</p>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 {isArabic ? 'سلسلة الأيام' : 'Day Streak'}
               </p>
             </div>
 
             <div
-              className="rounded-2xl border p-3 text-center"
+              className="rounded-2xl border p-2.5 text-center"
               style={{
                 backgroundColor: theme.cardElevated,
                 borderColor: theme.border,
               }}
             >
               <CheckCircle2
-                size={16}
-                className="mx-auto mb-1"
+                size={14}
+                className="mx-auto mb-0.5"
                 style={{ color: isGolden ? '#FFD166' : '#2D8B6F' }}
               />
-              <p className="text-lg font-black tabular-nums">
+              <p className="text-base font-black tabular-nums">
                 {formatNumber(todayCompleted)}
               </p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 {isArabic ? 'أذكار مكتملة' : 'Completed'}
               </p>
             </div>
@@ -652,26 +673,26 @@ export function TasbihProfileModal({
 
           {/* Daily Goal Editor */}
           <section
-            className="rounded-2xl border p-4 space-y-3"
+            className="rounded-2xl border p-3 space-y-2.5"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Target size={16} style={{ color: theme.accent }} />
-                <h3 className="text-sm font-extrabold">
+              <div className="flex items-center gap-1.5">
+                <Target size={15} style={{ color: theme.accent }} />
+                <h3 className="text-xs font-extrabold">
                   {isArabic ? 'الهدف اليومي' : 'Daily Goal'}
                 </h3>
               </div>
-              <span className="text-xs font-extrabold tabular-nums" style={{ color: theme.accent }}>
+              <span className="text-[11px] font-extrabold tabular-nums" style={{ color: theme.accent }}>
                 {formatNumber(todayCount)} / {formatNumber(safeGoal)} ({goalPct}%)
               </span>
             </div>
 
             <div
-              className="w-full h-2.5 rounded-full overflow-hidden"
+              className="w-full h-2 rounded-full overflow-hidden"
               style={{ backgroundColor: theme.progressTrack }}
             >
               <div
@@ -694,7 +715,7 @@ export function TasbihProfileModal({
                       onUpdateDailyGoal(preset);
                       setCustomGoalInput(String(preset));
                     }}
-                    className="min-h-[38px] rounded-xl border text-xs font-extrabold tabular-nums cursor-pointer transition-colors"
+                    className="min-h-[32px] rounded-xl border text-[11px] font-extrabold tabular-nums cursor-pointer transition-colors"
                     style={
                       active
                         ? {
@@ -722,12 +743,12 @@ export function TasbihProfileModal({
                 value={customGoalInput}
                 onChange={(e) => setCustomGoalInput(e.target.value)}
                 aria-label={isArabic ? 'هدف يومي مخصص' : 'Custom daily goal'}
-                className="flex-1 min-h-[40px] px-3 rounded-xl border bg-transparent text-xs font-bold tabular-nums focus:outline-none"
+                className="flex-1 min-h-[34px] px-2.5 rounded-xl border bg-transparent text-xs font-bold tabular-nums focus:outline-none"
                 style={{ borderColor: theme.border, color: theme.text }}
               />
               <button
                 type="submit"
-                className="min-h-[40px] px-4 rounded-xl border text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                className="min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
                 style={{
                   borderColor: theme.accent,
                   color: theme.accent,
@@ -740,20 +761,20 @@ export function TasbihProfileModal({
 
           {/* Milestones */}
           <section
-            className="rounded-2xl border p-4 space-y-2.5"
+            className="rounded-2xl border p-3 space-y-2"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
             }}
           >
-            <h3 className="text-sm font-extrabold">
+            <h3 className="text-xs font-extrabold">
               {isArabic ? 'إنجازات الذكر' : 'Dhikr Milestones'}
             </h3>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               {milestones.map((m) => (
                 <div
                   key={m.id}
-                  className="rounded-xl border px-3 py-2.5 flex items-center gap-2.5"
+                  className="rounded-xl border px-2.5 py-2 flex items-center gap-2"
                   style={{
                     borderColor: m.achieved ? theme.accent : theme.border,
                     backgroundColor: m.achieved ? accentTintBg : 'transparent',
@@ -761,17 +782,17 @@ export function TasbihProfileModal({
                   }}
                 >
                   <div
-                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                    className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
                     style={{
                       backgroundColor: m.achieved ? theme.buttonBg : theme.progressTrack,
                       color: m.achieved ? theme.buttonText : theme.textSecondary,
                     }}
                   >
-                    <Check size={14} strokeWidth={2.8} />
+                    <Check size={12} strokeWidth={2.8} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold truncate">{m.label}</p>
-                    <p className="text-[11px] tabular-nums truncate" style={{ color: theme.textSecondary }}>
+                    <p className="text-[11px] font-extrabold truncate">{m.label}</p>
+                    <p className="text-[10px] tabular-nums truncate" style={{ color: theme.textSecondary }}>
                       {m.targetText}
                     </p>
                   </div>
@@ -782,16 +803,16 @@ export function TasbihProfileModal({
 
           {/* Local Device Profiles Switcher */}
           <section
-            className="rounded-2xl border p-4 space-y-3"
+            className="rounded-2xl border p-3 space-y-2.5"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Users size={16} style={{ color: theme.accent }} />
-                <h3 className="text-sm font-extrabold truncate">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Users size={15} style={{ color: theme.accent }} />
+                <h3 className="text-xs font-extrabold truncate">
                   {isArabic
                     ? `ملفات المسبّحين (${localUsers.length})`
                     : `Profiles (${localUsers.length})`}
@@ -800,10 +821,10 @@ export function TasbihProfileModal({
               <button
                 type="button"
                 onClick={() => setShowAddUser((prev) => !prev)}
-                className="min-h-[38px] px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[32px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 style={{ borderColor: theme.border, color: theme.accent }}
               >
-                <UserPlus size={13} />
+                <UserPlus size={12} />
                 <span>{isArabic ? 'إضافة ملف' : 'New Profile'}</span>
               </button>
             </div>
@@ -816,13 +837,13 @@ export function TasbihProfileModal({
                   maxLength={TASBIH_USER_LIMITS.NAME_MAX}
                   onChange={(e) => setNewUserName(e.target.value)}
                   placeholder={isArabic ? 'اسم المسبّح الجديد...' : 'Profile name...'}
-                  className="flex-1 min-h-[40px] px-3 rounded-xl border bg-transparent text-xs font-bold focus:outline-none"
+                  className="flex-1 min-h-[34px] px-2.5 rounded-xl border bg-transparent text-xs font-bold focus:outline-none"
                   style={{ borderColor: theme.accent, color: theme.text }}
                   autoFocus
                 />
                 <button
                   type="submit"
-                  className="min-h-[40px] px-4 rounded-xl text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
                   style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
                 >
                   {isArabic ? 'حفظ' : 'Save'}
@@ -830,7 +851,7 @@ export function TasbihProfileModal({
               </form>
             )}
 
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {localUsers.map((localUser) => {
                 const isSelected = localUser.id === activeLocalUser.id;
                 return (
@@ -846,7 +867,7 @@ export function TasbihProfileModal({
                         'info'
                       );
                     }}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                     style={
                       isSelected
                         ? {
@@ -860,7 +881,7 @@ export function TasbihProfileModal({
                           }
                     }
                   >
-                    {isSelected && <Check size={12} strokeWidth={2.8} />}
+                    {isSelected && <Check size={11} strokeWidth={2.8} />}
                     <span>{localUser.name}</span>
                   </button>
                 );
@@ -869,21 +890,21 @@ export function TasbihProfileModal({
           </section>
 
           {/* Navigation Shortcuts */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenStatistics();
               }}
-              className="min-h-[44px] px-3 py-2.5 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-85 transition-opacity whitespace-nowrap"
+              className="min-h-[36px] px-2.5 py-2 rounded-2xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-85 transition-opacity whitespace-nowrap"
               style={{
                 backgroundColor: theme.cardElevated,
                 borderColor: theme.border,
                 color: theme.text,
               }}
             >
-              <BarChart3 size={15} style={{ color: theme.accent }} />
+              <BarChart3 size={14} style={{ color: theme.accent }} />
               <span>{isArabic ? 'الإحصائيات التفصيلية' : 'Full Statistics'}</span>
             </button>
 
@@ -893,14 +914,14 @@ export function TasbihProfileModal({
                 onClose();
                 onOpenLeaderboard();
               }}
-              className="min-h-[44px] px-3 py-2.5 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-85 transition-opacity whitespace-nowrap"
+              className="min-h-[36px] px-2.5 py-2 rounded-2xl border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-85 transition-opacity whitespace-nowrap"
               style={{
                 backgroundColor: theme.cardElevated,
                 borderColor: theme.border,
                 color: theme.text,
               }}
             >
-              <Trophy size={15} style={{ color: theme.accent }} />
+              <Trophy size={14} style={{ color: theme.accent }} />
               <span>{isArabic ? 'المسبّحون والمتصدرون' : 'Leaderboard'}</span>
             </button>
           </div>

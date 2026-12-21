@@ -1,12 +1,22 @@
 import i18n from '@/constants/translations';
+import {
+  PRODUCTION_HTTPS_URL,
+  ensureHttpsUrl,
+  getAppHttpsUrl,
+  getCurrentShareableHttpsUrl,
+} from '@/utils/httpsUtils';
 
 export const APP_VERSION = '1.13.2';
 
 export const CONTACT_INFO = {
   whatsapp: '962788625580',
   email: 'support@sabbah-app.com',
-  website: 'https://subbah.app',
+  website: PRODUCTION_HTTPS_URL,
 };
+
+export function getActiveAppHttpsLink(): string {
+  return getAppHttpsUrl();
+}
 
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
@@ -39,10 +49,18 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   return false;
 }
 
-export async function shareText(title: string, text: string): Promise<'shared' | 'copied' | 'failed'> {
+export async function shareText(
+  title: string,
+  text: string,
+  url?: string
+): Promise<'shared' | 'copied' | 'failed'> {
+  const safeUrl = url ? ensureHttpsUrl(url) : null;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      await navigator.share({ title, text });
+      const shareData: ShareData = safeUrl
+        ? { title, text, url: safeUrl }
+        : { title, text };
+      await navigator.share(shareData);
       return 'shared';
     }
   } catch (err: unknown) {
@@ -51,19 +69,22 @@ export async function shareText(title: string, text: string): Promise<'shared' |
     }
   }
 
-  const copied = await copyToClipboard(text);
+  const clipboardContent = safeUrl && !text.includes(safeUrl) ? `${text}\n\n${safeUrl}` : text;
+  const copied = await copyToClipboard(clipboardContent);
   return copied ? 'copied' : 'failed';
 }
 
 export async function shareApp(): Promise<'shared' | 'copied' | 'failed'> {
   const shareMessage = i18n.t('shareMessage');
-  const fullMessage = `${shareMessage}\n\n${CONTACT_INFO.website}`;
-  return shareText(i18n.t('appName'), fullMessage);
+  const appHttpsUrl = getCurrentShareableHttpsUrl();
+  const fullMessage = `${shareMessage}\n\n${appHttpsUrl}`;
+  return shareText(i18n.t('appName'), fullMessage, appHttpsUrl);
 }
 
 export function getWhatsAppUrl(): string {
   const contactMessage = i18n.t('contactMessage') || 'مرحباً، أحتاج مساعدة في تطبيق التسبيح';
-  return `https://wa.me/${CONTACT_INFO.whatsapp}?text=${encodeURIComponent(contactMessage)}`;
+  const raw = `https://wa.me/${CONTACT_INFO.whatsapp}?text=${encodeURIComponent(contactMessage)}`;
+  return ensureHttpsUrl(raw) || raw;
 }
 
 export function triggerWebHaptic(pattern: number | number[] = 18): boolean {

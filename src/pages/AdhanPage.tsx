@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -52,6 +52,7 @@ import {
 import { useAdhanStore } from '@/hooks/useAdhanStore';
 import { QIBLA_CITY_PRESETS } from '@/hooks/useQibla';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
+import { useScreenRouter } from '@/hooks/useScreenRouter';
 import { useDialog } from '@/hooks/useDialog';
 import { useTheme } from '@/theme/useTheme';
 import { formatAudioClock, getMuezzinById } from '@/utils/adhanAudioService';
@@ -63,6 +64,7 @@ import {
 } from '@/utils/qiblaUtils';
 import {
   getNotificationPermission,
+  subscribeNotificationPermissionChange,
   type BrowserNotificationPermission,
 } from '@/utils/notificationService';
 
@@ -134,8 +136,22 @@ export function AdhanPage() {
   const [notifPermission, setNotifPermission] = useState<BrowserNotificationPermission>(() =>
     getNotificationPermission()
   );
+
+  useEffect(() => {
+    return subscribeNotificationPermissionChange(setNotifPermission);
+  }, []);
+  const { activeTab: routerTab, routeParams, clearRouteParams, navigateTo } = useScreenRouter();
   const [scheduleTab, setScheduleTab] = useState<ScheduleViewTab>('today');
   const [duaTab, setDuaTab] = useState<DuaTab>('dua');
+
+  useEffect(() => {
+    if (routerTab !== 'adhan') return;
+    const section = routeParams.section;
+    if (section === 'today' || section === 'tomorrow' || section === 'week') {
+      setScheduleTab(section);
+      clearRouteParams();
+    }
+  }, [routerTab, routeParams.section, clearRouteParams]);
   const [copiedDua, setCopiedDua] = useState(false);
   const [copiedSchedule, setCopiedSchedule] = useState(false);
 
@@ -257,7 +273,7 @@ export function AdhanPage() {
     scheduleTab === 'tomorrow' ? tomorrowMilestones : sunnahMilestones;
 
   return (
-    <div className="flex-1 flex flex-col pb-28">
+    <div className="flex-1 flex flex-col pb-22">
       <UnifiedHeader
         title={isArabic ? 'الأذان ومواقيت الصلاة' : 'Adhan & Prayer Times'}
         subtitle={
@@ -269,7 +285,7 @@ export function AdhanPage() {
           <button
             type="button"
             onClick={() => (isAdhanPlaying ? stopAdhan() : void playMuezzin())}
-            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+            className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
             style={{
               backgroundColor: isAdhanPlaying
                 ? theme.accent
@@ -306,14 +322,14 @@ export function AdhanPage() {
                   : 'Preview Adhan'
             }
           >
-            {isAdhanPlaying ? <Square size={17} fill="currentColor" /> : <Volume2 size={19} />}
+            {isAdhanPlaying ? <Square size={15} fill="currentColor" /> : <Volume2 size={16} />}
           </button>
         }
         rightAction={
           <button
             type="button"
             onClick={refreshTimings}
-            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
+            className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]"
             style={{
               backgroundColor: isGolden
                 ? 'rgba(245, 196, 81, 0.14)'
@@ -326,31 +342,31 @@ export function AdhanPage() {
             aria-label={isArabic ? 'تحديث المواقيت' : 'Refresh prayer times'}
             title={isArabic ? 'تحديث المواقيت' : 'Refresh prayer times'}
           >
-            <RefreshCw size={18} className={loadingTimings ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={loadingTimings ? 'animate-spin' : ''} />
           </button>
         }
       />
 
-      <main className="w-full max-w-[1080px] mx-auto px-4 flex-1 flex flex-col gap-5">
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex-1 flex flex-col gap-3">
         {/* Active Adhan Playback Banner */}
         {showPlaybackBanner && (
           <section
-            className="rounded-2xl p-4 border flex flex-wrap items-center justify-between gap-3 surface-card"
+            className="rounded-xl p-3 border flex flex-wrap items-center justify-between gap-2.5 surface-card"
             style={{
               backgroundColor: theme.primaryLight,
               borderColor: theme.accent,
             }}
           >
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div
-                className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
                 style={{ backgroundColor: theme.accent, color: primaryButtonInk }}
               >
-                <Headphones size={20} />
+                <Headphones size={16} />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="text-xs font-bold" style={{ color: theme.accent }}>
+                  <p className="text-[11px] font-bold" style={{ color: theme.accent }}>
                     {isAdhanLoading
                       ? isArabic
                         ? 'جاري التحميل...'
@@ -366,23 +382,23 @@ export function AdhanPage() {
                   {adhanDuration > 0 && (
                     <span
                       dir="ltr"
-                      className="text-[11px] font-bold tabular-nums"
+                      className="text-[10.5px] font-bold tabular-nums"
                       style={{ color: theme.textSecondary }}
                     >
                       {formatAudioClock(adhanCurrentTime)} / {formatAudioClock(adhanDuration)}
                     </span>
                   )}
                 </div>
-                <p className="text-sm font-extrabold truncate" style={{ color: theme.text }}>
+                <p className="text-xs font-extrabold truncate" style={{ color: theme.text }}>
                   {isArabic ? activeMuezzin.nameAr : activeMuezzin.nameEn}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => void toggleMuezzinPlayback(activeMuezzin.id)}
-                className="min-h-[42px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[34px] px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 style={{
                   borderColor: theme.border,
                   backgroundColor: theme.cardElevated,
@@ -409,13 +425,13 @@ export function AdhanPage() {
               <button
                 type="button"
                 onClick={stopAdhan}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 style={{
                   backgroundColor: theme.accent,
                   color: activeAccentInk,
                 }}
               >
-                <Square size={13} fill="currentColor" />
+                <Square size={12} fill="currentColor" />
                 <span>{isArabic ? 'إيقاف' : 'Stop'}</span>
               </button>
             </div>
@@ -424,7 +440,7 @@ export function AdhanPage() {
 
         {/* Hero Next-Prayer Countdown Banner */}
         <section
-          className="rounded-3xl p-5 sm:p-7 border surface-hero relative overflow-hidden"
+          className="rounded-2xl p-4 sm:p-5 border surface-hero relative overflow-hidden"
           style={{
             background: isGolden
               ? 'linear-gradient(135deg, #251E0E 0%, #161208 100%)'
@@ -435,10 +451,10 @@ export function AdhanPage() {
             color: '#FFFDF9',
           }}
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
-            <div className="space-y-2">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 relative z-10">
+            <div className="space-y-1.5">
               <p
-                className="text-xs font-extrabold tracking-wide"
+                className="text-[11px] font-extrabold tracking-wide"
                 style={{ color: isGolden ? '#FFD166' : '#E8BE67' }}
               >
                 {nextPrayer
@@ -454,8 +470,8 @@ export function AdhanPage() {
                     : 'Daily Prayer Schedule'}
               </p>
 
-              <div className="flex items-baseline gap-3.5 flex-wrap">
-                <h2 className="text-3xl sm:text-4xl font-extrabold heading-balance text-[#FFFDF9]">
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <h2 className="text-2xl sm:text-3xl font-extrabold heading-balance text-[#FFFDF9]">
                   {nextPrayerMeta
                     ? isArabic
                       ? nextPrayerMeta.nameAr
@@ -469,7 +485,7 @@ export function AdhanPage() {
                 {nextPrayer && (
                   <span
                     dir="ltr"
-                    className="text-xl sm:text-2xl font-bold tabular-nums text-white/80"
+                    className="text-lg sm:text-xl font-bold tabular-nums text-white/80"
                   >
                     {formatPrayerTime(nextPrayer.time24, settings.timeFormat, isArabic)}
                   </span>
@@ -502,15 +518,15 @@ export function AdhanPage() {
               </div>
             </div>
 
-            <div className="flex flex-col md:items-end gap-3">
+            <div className="flex flex-col md:items-end gap-2">
               {nextPrayer && (
                 <div className="flex flex-col md:items-end gap-0.5">
-                  <span className="text-[11px] font-bold text-white/70">
+                  <span className="text-[10.5px] font-bold text-white/70">
                     {isArabic ? 'الوقت المتبقي للأذان' : 'Time Remaining'}
                   </span>
                   <p
                     dir="ltr"
-                    className="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums"
+                    className="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums"
                     style={{ color: isGolden ? '#FFD166' : '#E8BE67' }}
                   >
                     {nextPrayer.formattedCountdown}
@@ -523,7 +539,7 @@ export function AdhanPage() {
                   type="button"
                   onClick={() => void handleCopySchedule()}
                   disabled={!todayTimings}
-                  className="min-h-[42px] px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+                  className="min-h-[36px] px-3 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
                   style={{
                     borderColor: 'rgba(255, 255, 255, 0.2)',
                     backgroundColor: 'rgba(255, 255, 255, 0.08)',
@@ -531,9 +547,9 @@ export function AdhanPage() {
                   }}
                 >
                   {copiedSchedule ? (
-                    <Check size={14} color={isGolden ? '#FFD166' : '#E8BE67'} />
+                    <Check size={13} color={isGolden ? '#FFD166' : '#E8BE67'} />
                   ) : (
-                    <Share2 size={14} color={isGolden ? '#FFD166' : '#E8BE67'} />
+                    <Share2 size={13} color={isGolden ? '#FFD166' : '#E8BE67'} />
                   )}
                   <span>{isArabic ? 'نسخ جدول اليوم' : 'Share Schedule'}</span>
                 </button>
@@ -541,7 +557,7 @@ export function AdhanPage() {
                 <button
                   type="button"
                   onClick={() => (isAdhanPlaying ? stopAdhan() : void playMuezzin())}
-                  className="min-h-[42px] px-4 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-transform active:scale-[0.98]"
+                  className="min-h-[36px] px-3.5 py-1 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-transform active:scale-[0.98]"
                   style={{
                     backgroundColor: isGolden ? '#F5C451' : '#D4A853',
                     color: isGolden ? '#0B0A07' : '#173B2D',
@@ -549,12 +565,12 @@ export function AdhanPage() {
                 >
                   {isAdhanPlaying ? (
                     <>
-                      <Square size={12} fill="currentColor" />
+                      <Square size={11} fill="currentColor" />
                       <span>{isArabic ? 'إيقاف الصوت' : 'Stop Adhan'}</span>
                     </>
                   ) : (
                     <>
-                      <Volume2 size={14} />
+                      <Volume2 size={13} />
                       <span>{isArabic ? 'سماع المؤذن' : 'Play Adhan'}</span>
                     </>
                   )}
@@ -564,7 +580,7 @@ export function AdhanPage() {
           </div>
 
           {nextPrayer && (
-            <div className="mt-5 relative z-10">
+            <div className="mt-3.5 relative z-10">
               <div
                 className="w-full h-1.5 rounded-full overflow-hidden"
                 style={{ backgroundColor: 'rgba(255, 255, 255, 0.14)' }}
@@ -581,27 +597,27 @@ export function AdhanPage() {
           )}
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
           {/* Primary Column: Location Strip + Multi-Day Prayer Schedule */}
-          <div className="lg:col-span-7 flex flex-col gap-4">
+          <div className="lg:col-span-7 flex flex-col gap-3">
             {/* Location, Qibla Link & City Preset Selector */}
             <section
-              className="rounded-2xl p-4 border surface-card space-y-3"
+              className="rounded-2xl p-3 border surface-card space-y-2.5"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
               }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-2.5">
-                  <MapPin size={17} color={theme.accent} className="shrink-0" />
+                <div className="min-w-0 flex items-center gap-2">
+                  <MapPin size={15} color={theme.accent} className="shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-extrabold truncate" style={{ color: theme.text }}>
+                    <p className="text-xs font-extrabold truncate" style={{ color: theme.text }}>
                       {displayCityName || (isArabic ? 'موقعك الحالي (GPS)' : 'Current GPS Location')}
                     </p>
                     <p
                       dir="ltr"
-                      className="text-[11px] font-medium tabular-nums truncate"
+                      className="text-[10.5px] font-medium tabular-nums truncate"
                       style={{ color: theme.textSecondary }}
                     >
                       {formatDecimalCoordinate(location.latitude, 'lat', 3)} ·{' '}
@@ -620,7 +636,7 @@ export function AdhanPage() {
                       setCustomLabel(displayCityName || '');
                       setShowCustomCoords((v) => !v);
                     }}
-                    className="min-h-[40px] px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg border text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
                     style={{
                       borderColor: showCustomCoords ? theme.accent : theme.border,
                       backgroundColor: theme.cardElevated,
@@ -634,7 +650,7 @@ export function AdhanPage() {
                     type="button"
                     onClick={requestLocation}
                     disabled={isLoadingLocation}
-                    className="min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: theme.primaryLight,
                       color: theme.accent,
@@ -667,13 +683,14 @@ export function AdhanPage() {
                       : `Qibla: ${qiblaMetrics.bearing.toFixed(1)}° (${qiblaCardinal}) · ${Math.round(qiblaMetrics.distanceKm).toLocaleString('en-US')} km to Kaaba`}
                   </span>
                 </div>
-                <a
-                  href="#/qibla"
-                  className="text-[11px] font-extrabold hover:underline whitespace-nowrap"
+                <button
+                  type="button"
+                  onClick={() => navigateTo('qibla', { type: 'tabs' })}
+                  className="text-[11px] font-extrabold hover:underline whitespace-nowrap cursor-pointer"
                   style={{ color: theme.accent }}
                 >
                   {isArabic ? 'فتح البوصلة ←' : 'Open Qibla →'}
-                </a>
+                </button>
               </div>
 
               {/* Collapsible Manual Coordinates Form */}
@@ -787,7 +804,7 @@ export function AdhanPage() {
                       key={city.id}
                       type="button"
                       onClick={() => selectCityPreset(city)}
-                      className="shrink-0 min-h-[38px] px-3 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap"
+                      className="shrink-0 min-h-[32px] px-2.5 py-1 rounded-xl text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap"
                       style={
                         active
                           ? {
@@ -810,7 +827,7 @@ export function AdhanPage() {
 
             {/* Daily / Tomorrow / 7-Day Prayer Schedule Card */}
             <section
-              className="rounded-2xl p-4 sm:p-5 border surface-card space-y-3"
+              className="rounded-2xl p-3 sm:p-4 border surface-card space-y-2.5"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
@@ -986,7 +1003,7 @@ export function AdhanPage() {
                     return (
                       <div
                         key={key}
-                        className="py-3 px-2.5 flex items-center justify-between gap-2.5 rounded-xl transition-colors"
+                        className="py-2 px-2 flex items-center justify-between gap-2 rounded-xl transition-colors"
                         style={
                           isNext
                             ? {
@@ -995,15 +1012,15 @@ export function AdhanPage() {
                             : undefined
                         }
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                             style={{
                               backgroundColor: isNext ? theme.accent : theme.cardElevated,
                               color: isNext ? activeAccentInk : theme.accent,
                             }}
                           >
-                            <Icon size={18} />
+                            <Icon size={15} />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1076,7 +1093,7 @@ export function AdhanPage() {
                             <button
                               type="button"
                               onClick={() => togglePrayerCompleted(key as ObligatoryPrayerKey)}
-                              className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors"
+                              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors"
                               style={{
                                 borderColor: isCompleted ? theme.accent : theme.border,
                                 backgroundColor: isCompleted
@@ -1100,7 +1117,7 @@ export function AdhanPage() {
                                     : 'Mark prayed'
                               }
                             >
-                              <CheckCircle2 size={17} />
+                              <CheckCircle2 size={15} />
                             </button>
                           )}
 
@@ -1108,7 +1125,7 @@ export function AdhanPage() {
                             <button
                               type="button"
                               onClick={() => togglePrayerAlert(key)}
-                              className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors"
+                              className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors"
                               style={{
                                 borderColor: alertOn ? theme.accent : theme.border,
                                 backgroundColor: alertOn
@@ -1123,7 +1140,7 @@ export function AdhanPage() {
                                   : `Toggle ${meta.nameEn} alert`
                               }
                             >
-                              {alertOn ? <Bell size={16} /> : <BellOff size={16} />}
+                              {alertOn ? <Bell size={14} /> : <BellOff size={14} />}
                             </button>
                           )}
                         </div>
@@ -1198,7 +1215,7 @@ export function AdhanPage() {
           </div>
 
           {/* Secondary Column: Muezzin Audio Library + Calculation Method + Sunnah Dua */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
+          <div className="lg:col-span-5 flex flex-col gap-3">
             {/* Muezzin Audio Library & Alert Controls */}
             <MuezzinLibrarySection
               notifPermission={notifPermission}
@@ -1207,17 +1224,17 @@ export function AdhanPage() {
 
             {/* Calculation Method, High Latitude & Minute Offsets */}
             <section
-              className="rounded-2xl p-4 sm:p-5 border surface-card space-y-3.5"
+              className="rounded-2xl p-3 sm:p-4 border surface-card space-y-3"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
               }}
             >
               <h3
-                className="text-sm font-extrabold flex items-center gap-2"
+                className="text-xs font-extrabold flex items-center gap-2"
                 style={{ color: theme.text }}
               >
-                <Sliders size={16} color={theme.accent} />
+                <Sliders size={14} color={theme.accent} />
                 {isArabic ? 'طريقة الحساب الفلكي والوقت' : 'Calculation & Time Settings'}
               </h3>
 
@@ -1225,7 +1242,7 @@ export function AdhanPage() {
               <div>
                 <label
                   htmlFor="adhan-calc-method"
-                  className="block text-[11px] font-bold mb-1"
+                  className="block text-[10.5px] font-bold mb-1"
                   style={{ color: theme.textSecondary }}
                 >
                   {isArabic ? 'هيئة حساب المواقيت' : 'Calculation Method'}
@@ -1238,7 +1255,7 @@ export function AdhanPage() {
                       calculationMethod: Number(e.target.value) as CalculationMethodId,
                     })
                   }
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold bg-transparent cursor-pointer"
+                  className="w-full min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-bold bg-transparent cursor-pointer"
                   style={{
                     borderColor: theme.border,
                     color: theme.text,
@@ -1498,7 +1515,7 @@ export function AdhanPage() {
 
             {/* Post-Adhan Sunnah Dua & Adhan Etiquette Card */}
             <section
-              className="rounded-2xl p-4 sm:p-5 border surface-card space-y-3"
+              className="rounded-2xl p-3 sm:p-4 border surface-card space-y-2.5"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,

@@ -249,9 +249,36 @@ class TasbihLoopService {
       void this.audioCtx.resume().catch(() => {});
     }
     if (!this.masterGain) {
-      this.masterGain = this.audioCtx.createGain();
-      this.masterGain.gain.value = 0;
-      this.masterGain.connect(this.audioCtx.destination);
+      const master = this.audioCtx.createGain();
+      master.gain.value = 0;
+
+      // Subtle warm space echo (low-passed feedback delay) so ambient chimes feel tranquil
+      if (typeof this.audioCtx.createDelay === 'function') {
+        const delay = this.audioCtx.createDelay(1.0);
+        delay.delayTime.value = 0.22;
+
+        const echoFilter = this.audioCtx.createBiquadFilter();
+        echoFilter.type = 'lowpass';
+        echoFilter.frequency.value = 900;
+
+        const feedback = this.audioCtx.createGain();
+        feedback.gain.value = 0.34;
+
+        const wetGain = this.audioCtx.createGain();
+        wetGain.gain.value = 0.26;
+
+        master.connect(this.audioCtx.destination);
+        master.connect(delay);
+        delay.connect(echoFilter);
+        echoFilter.connect(feedback);
+        feedback.connect(delay);
+        echoFilter.connect(wetGain);
+        wetGain.connect(this.audioCtx.destination);
+      } else {
+        master.connect(this.audioCtx.destination);
+      }
+
+      this.masterGain = master;
     }
     return this.audioCtx;
   }
@@ -436,9 +463,15 @@ class TasbihLoopService {
         utterance.volume = Math.max(0.05, Math.min(1, this.prefs.volume * 0.95));
 
         const voices = window.speechSynthesis.getVoices();
-        const arVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ar'));
-        if (arVoice) {
-          utterance.voice = arVoice;
+        const arabicVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ar'));
+        const preferredVoice =
+          arabicVoices.find((v) =>
+            ['majed', 'tarik', 'naayf', 'hamed', 'maged', 'male'].some((hint) =>
+              v.name.toLowerCase().includes(hint)
+            )
+          ) ?? arabicVoices[0];
+        if (preferredVoice) {
+          utterance.voice = preferredVoice;
         }
 
         let settled = false;

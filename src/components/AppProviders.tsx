@@ -11,6 +11,7 @@ import { ReciterProvider } from '@/providers/ReciterProvider';
 import { QuranProvider } from '@/providers/QuranProvider';
 import { QuranAudioProvider } from '@/providers/QuranAudioProvider';
 import { AdhanProvider } from '@/providers/AdhanProvider';
+import { ScreenRouterProvider } from '@/providers/ScreenRouterProvider';
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const queryClient = useMemo(
@@ -30,23 +31,25 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <DialogProvider>
         <LanguageProvider>
-          <TasbihProvider>
-            <ThemeProvider>
-              <AdhkarCountsProvider>
-                <FavoritesProvider>
-                  <CompassStyleProvider>
-                    <ReciterProvider>
-                      <QuranProvider>
-                        <QuranAudioProvider>
-                          <AdhanProvider>{children}</AdhanProvider>
-                        </QuranAudioProvider>
-                      </QuranProvider>
-                    </ReciterProvider>
-                  </CompassStyleProvider>
-                </FavoritesProvider>
-              </AdhkarCountsProvider>
-            </ThemeProvider>
-          </TasbihProvider>
+          <ScreenRouterProvider>
+            <TasbihProvider>
+              <ThemeProvider>
+                <AdhkarCountsProvider>
+                  <FavoritesProvider>
+                    <CompassStyleProvider>
+                      <ReciterProvider>
+                        <QuranProvider>
+                          <QuranAudioProvider>
+                            <AdhanProvider>{children}</AdhanProvider>
+                          </QuranAudioProvider>
+                        </QuranProvider>
+                      </ReciterProvider>
+                    </CompassStyleProvider>
+                  </FavoritesProvider>
+                </AdhkarCountsProvider>
+              </ThemeProvider>
+            </TasbihProvider>
+          </ScreenRouterProvider>
         </LanguageProvider>
       </DialogProvider>
     </QueryClientProvider>

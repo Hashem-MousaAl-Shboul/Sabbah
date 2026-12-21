@@ -45,17 +45,17 @@ export const UnifiedHeader = memo(function UnifiedHeader({
       : 'rgba(27, 67, 50, 0.08)';
 
   return (
-    <header className="w-full max-w-[1080px] mx-auto px-4 pt-3.5 pb-2.5">
+    <header className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2 pb-1">
       <div
-        className="flex items-center justify-between gap-3 pb-3 border-b"
+        className="flex items-center justify-between gap-2 pb-1.5 border-b"
         style={{ borderColor: hairline }}
       >
-        <div className="min-w-[44px] flex items-center justify-start">
+        <div className="min-w-[36px] flex items-center justify-start">
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
-              className="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform duration-150 active:scale-95 cursor-pointer border"
+              className="w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-150 active:scale-95 cursor-pointer border"
               style={{
                 backgroundColor: iconBg,
                 color: isGolden ? '#F5C451' : textColor,
@@ -63,7 +63,7 @@ export const UnifiedHeader = memo(function UnifiedHeader({
               }}
               aria-label="Back"
             >
-              {isRTL ? <ArrowRight size={19} /> : <ArrowLeft size={19} />}
+              {isRTL ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}
             </button>
           ) : (
             leftAction
@@ -72,14 +72,14 @@ export const UnifiedHeader = memo(function UnifiedHeader({
 
         <div className="flex-1 text-center min-w-0 px-1">
           <h1
-            className="text-[20px] sm:text-[22px] font-extrabold tracking-tight truncate heading-balance"
+            className="text-[15px] sm:text-[16px] font-extrabold tracking-tight truncate heading-balance"
             style={{ color: textColor }}
           >
             {title}
           </h1>
           {subtitle && (
             <p
-              className="text-[11.5px] font-medium truncate mt-0.5"
+              className="text-[10.5px] font-medium truncate mt-0.5"
               style={{ color: subtitleColor }}
             >
               {subtitle}
@@ -87,7 +87,7 @@ export const UnifiedHeader = memo(function UnifiedHeader({
           )}
         </div>
 
-        <div className="min-w-[44px] flex items-center justify-end gap-1.5">
+        <div className="min-w-[36px] flex items-center justify-end gap-1">
           {rightAction}
         </div>
       </div>

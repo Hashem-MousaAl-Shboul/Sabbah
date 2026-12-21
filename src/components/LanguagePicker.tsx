@@ -27,7 +27,7 @@ export function LanguagePicker({ visible, onClose }: LanguagePickerProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[420px] max-h-[82vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl border"
+        className="w-full max-w-[310px] max-h-[80vh] overflow-y-auto rounded-t-[20px] sm:rounded-[20px] p-3 shadow-2xl border"
         style={{
           backgroundColor: theme.card,
           color: theme.text,
@@ -35,18 +35,18 @@ export function LanguagePicker({ visible, onClose }: LanguagePickerProps) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-extrabold">{t('language') || 'اللغة'}</h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-base font-extrabold">{t('language') || 'اللغة'}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+            className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {availableLanguages.map((lang) => {
             const active = currentLanguage === lang.code;
             return (
@@ -54,15 +54,15 @@ export function LanguagePicker({ visible, onClose }: LanguagePickerProps) {
                 key={lang.code}
                 type="button"
                 onClick={() => handleSelect(lang.code)}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all cursor-pointer"
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl border transition-all cursor-pointer"
                 style={{
                   borderColor: active ? theme.accent : theme.border,
                   backgroundColor: active ? theme.primaryLight : 'transparent',
                   fontWeight: active ? 700 : 500,
                 }}
               >
-                <span className="text-sm">{lang.nativeName}</span>
-                {active && <Check size={16} color={theme.accent} />}
+                <span className="text-xs">{lang.nativeName}</span>
+                {active && <Check size={14} color={theme.accent} />}
               </button>
             );
           })}

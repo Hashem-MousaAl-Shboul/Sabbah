@@ -7,6 +7,7 @@ import {
 import { getAyahRecitationUrl, type ReciterId } from '@/utils/ttsService';
 import { getSurahByNumber } from '@/utils/quranData';
 import { audioCoordinator } from '@/utils/audioCoordinator';
+import { recordListeningSeconds } from '@/utils/recitationStats';
 
 const LOADING_TIMEOUT_MS = 18_000;
 
@@ -15,6 +16,8 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const timeoutRef = useRef<number | null>(null);
   const repeatModeRef = useRef<RepeatMode>('none');
+  const lastPlaybackTimeRef = useRef<number | null>(null);
+  const bufferedListeningSecRef = useRef<number>(0);
   const sessionRef = useRef<{
     surahNumber: number | null;
     ayahNumber: number | null;
@@ -61,7 +64,17 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const flushListeningBuffer = useCallback(() => {
+    const buffered = bufferedListeningSecRef.current;
+    if (buffered >= 0.5) {
+      bufferedListeningSecRef.current = 0;
+      recordListeningSeconds(buffered);
+    }
+    lastPlaybackTimeRef.current = null;
+  }, []);
+
   const destroyAudio = useCallback(() => {
+    flushListeningBuffer();
     clearLoadTimeout();
     clearPreload();
     if (audioRef.current) {
@@ -73,7 +86,7 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       }
       audioRef.current = null;
     }
-  }, [clearLoadTimeout, clearPreload]);
+  }, [clearLoadTimeout, clearPreload, flushListeningBuffer]);
 
   useEffect(() => {
     const unsub = audioCoordinator.register('quran', () => {
@@ -168,6 +181,7 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
       audio.addEventListener('playing', () => {
         clearLoadTimeout();
         if (audioRef.current !== audio) return;
+        lastPlaybackTimeRef.current = audio.currentTime || 0;
         setState((prev) => ({
           ...prev,
           isLoading: false,
@@ -178,23 +192,41 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
 
       audio.addEventListener('pause', () => {
         if (audioRef.current !== audio) return;
+        flushListeningBuffer();
         setState((prev) => ({ ...prev, isPlaying: false }));
       });
 
       audio.addEventListener('timeupdate', () => {
         if (audioRef.current !== audio) return;
+        const current = audio.currentTime || 0;
+        if (!audio.paused) {
+          if (lastPlaybackTimeRef.current !== null) {
+            const delta = current - lastPlaybackTimeRef.current;
+            if (delta > 0 && delta < 5) {
+              bufferedListeningSecRef.current += delta;
+              if (bufferedListeningSecRef.current >= 5) {
+                const toFlush = bufferedListeningSecRef.current;
+                bufferedListeningSecRef.current = 0;
+                recordListeningSeconds(toFlush);
+              }
+            }
+          }
+          lastPlaybackTimeRef.current = current;
+        }
         setState((prev) => ({
           ...prev,
-          position: audio.currentTime || 0,
+          position: current,
           duration: Number.isFinite(audio.duration) ? audio.duration : prev.duration,
         }));
       });
 
       audio.addEventListener('ended', () => {
         if (audioRef.current !== audio) return;
+        flushListeningBuffer();
 
         if (repeatModeRef.current === 'ayah') {
           audio.currentTime = 0;
+          lastPlaybackTimeRef.current = 0;
           void audio.play().catch(() => {});
           return;
         }
@@ -238,7 +270,7 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
         }
       });
     },
-    [clearLoadTimeout, destroyAudio]
+    [clearLoadTimeout, destroyAudio, flushListeningBuffer]
   );
 
   const playSurah = useCallback(
@@ -322,9 +354,11 @@ export function QuranAudioProvider({ children }: { children: React.ReactNode }) 
   const seekTo = useCallback((seconds: number) => {
     if (!audioRef.current) return;
     const clamped = Math.max(0, seconds);
+    flushListeningBuffer();
     audioRef.current.currentTime = clamped;
+    lastPlaybackTimeRef.current = clamped;
     setState((prev) => ({ ...prev, position: clamped }));
-  }, []);
+  }, [flushListeningBuffer]);
 
   const toggleRepeatMode = useCallback(() => {
     setState((prev) => ({

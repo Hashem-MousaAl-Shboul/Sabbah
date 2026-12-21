@@ -3,14 +3,18 @@ import {
   ArrowUpLeft,
   AudioLines,
   BedDouble,
+  CircleDot,
   Clock,
   Copy,
   Heart,
   Loader2,
   Moon,
+  Play,
   RotateCcw,
   Search,
   Share2,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Square,
   Star,
@@ -18,6 +22,7 @@ import {
   Sunrise,
   Undo2,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
@@ -26,6 +31,7 @@ import { ADHKAR_LIST, DHIKR_CATEGORIES } from '@/constants/dhikr';
 import { useAdhkarCountsStore } from '@/hooks/useAdhkarCountsStore';
 import { useFavoritesStore } from '@/hooks/useFavoritesStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
+import { useScreenRouter } from '@/hooks/useScreenRouter';
 import { useDialog } from '@/hooks/useDialog';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useTheme } from '@/theme/useTheme';
@@ -80,17 +86,26 @@ function getCategoryIcon(iconName: string, color: string) {
 }
 
 export function AdhkarPage() {
-  const { t, currentLanguage } = useLanguageStore();
+  const { t, currentLanguage, isRTL } = useLanguageStore();
+  const { activeTab: routerTab, routeParams, clearRouteParams, navigateTo } = useScreenRouter();
   const { getCount, incrementAdhkarCount, decrementAdhkarCount, resetAdhkarCount } =
     useAdhkarCountsStore();
   const { favorites, isFavorite, toggleFavorite } = useFavoritesStore();
   const { showToast } = useDialog();
-  const { settings } = useTasbihStore();
+  const { settings, updateSettings, saveDhikrPreset } = useTasbihStore();
   const theme = useTheme();
   const isGolden = theme.isGolden;
   const isDarkLike = theme.isDarkLike;
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+
+  useEffect(() => {
+    if (routerTab !== 'adhkar') return;
+    if (routeParams.category) {
+      setSelectedCategory(routeParams.category);
+      clearRouteParams();
+    }
+  }, [routerTab, routeParams.category, clearRouteParams]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [audioState, setAudioState] = useState<AdhkarAudioState>(() =>
     adhkarAudioService.getState()
@@ -111,6 +126,18 @@ export function AdhkarPage() {
       adhkarAudioService.stop();
     };
   }, []);
+
+  useEffect(() => {
+    adhkarAudioService.setPlaybackSpeed(settings.ttsSpeed || 1);
+  }, [settings.ttsSpeed]);
+
+  useEffect(() => {
+    if (!audioState.autoAdvance || !audioState.activeId) return;
+    const cardEl = cardRefs.current[audioState.activeId];
+    if (cardEl) {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [audioState.autoAdvance, audioState.activeId]);
 
   const filterChips = useMemo(() => {
     const allChip = DHIKR_CATEGORIES[0];
@@ -322,6 +349,8 @@ export function AdhkarPage() {
     if (settings.sound) {
       if (repeatCount && next === repeatCount) {
         soundService.playCompletionSync();
+      } else if (next > 0 && next % 33 === 0) {
+        soundService.playMilestoneSync();
       } else {
         soundService.playClickSync();
       }
@@ -347,6 +376,28 @@ export function AdhkarPage() {
     }
   };
 
+  const handlePracticeInTasbih = (item: (typeof ADHKAR_LIST)[number]) => {
+    const shortTitle = (item.title || item.arabicText.slice(0, 42)).trim();
+    saveDhikrPreset(
+      {
+        arabicText: item.arabicText.length <= 120 ? item.arabicText : shortTitle,
+        transliteration: shortTitle,
+        translation: getCategoryTitle(item.category),
+        targetCount: Math.max(1, item.repeatCount ?? 33),
+        color: '#2D8B6F',
+        category: item.category,
+      },
+      true
+    );
+    showToast(
+      currentLanguage === 'ar' || currentLanguage === 'ur'
+        ? `تم تفعيل الذكر في المسبحة (${item.repeatCount ?? 33}×)`
+        : `Activated in Tasbih (${item.repeatCount ?? 33}×)`,
+      'success'
+    );
+    navigateTo('tasbih', { type: 'tabs' }, { params: { section: 'counter' } });
+  };
+
   const handleSpeak = (id: string, text: string, title?: string) => {
     if (settings.vibration) {
       hapticService.trigger('select');
@@ -354,11 +405,39 @@ export function AdhkarPage() {
     adhkarAudioService.togglePlay(id, text, {
       title,
       ttsSpeed: settings.ttsSpeed,
+      queue: filteredAdhkar.map((item) => ({
+        id: item.id,
+        arabicText: item.arabicText,
+        title: item.title,
+      })),
     });
   };
 
+  const handlePlayAll = () => {
+    if (filteredAdhkar.length === 0) return;
+    if (settings.vibration) {
+      hapticService.trigger('select');
+    }
+    adhkarAudioService.playPlaylist(
+      filteredAdhkar.map((item) => ({
+        id: item.id,
+        arabicText: item.arabicText,
+        title: item.title,
+      })),
+      { ttsSpeed: settings.ttsSpeed }
+    );
+  };
+
+  const handleSelectSpeed = (speed: number) => {
+    if (settings.vibration) {
+      hapticService.trigger('select');
+    }
+    updateSettings({ ttsSpeed: speed });
+    adhkarAudioService.setPlaybackSpeed(speed);
+  };
+
   return (
-    <div className="flex-1 flex flex-col pb-28">
+    <div className="flex-1 flex flex-col pb-22">
       <UnifiedHeader
         title={t('adhkar') || 'الأذكار'}
         subtitle={t('tapToRead') || 'أذكار المسلم اليومية'}
@@ -366,7 +445,7 @@ export function AdhkarPage() {
           <button
             type="button"
             onClick={handleQuickSearchIconClick}
-            className="w-11 h-11 rounded-2xl flex items-center justify-center transition-all active:scale-95 cursor-pointer border"
+            className="w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer border"
             style={
               searchQuery.trim().length > 0
                 ? {
@@ -391,22 +470,22 @@ export function AdhkarPage() {
             aria-label="البحث السريع في الأذكار"
             title="البحث والانتقال بين الأذكار"
           >
-            <Search size={18} strokeWidth={2.2} />
+            <Search size={16} strokeWidth={2.2} />
           </button>
         }
       />
 
-      <main className="w-full max-w-[1040px] mx-auto px-4 flex-1 flex flex-col gap-4">
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex-1 flex flex-col gap-2.5">
         {/* Search Input */}
         <div className="relative">
           <button
             type="button"
             onClick={handleJumpToTopSearchResult}
-            className="absolute top-1/2 -translate-y-1/2 start-1.5 w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+            className="absolute top-1/2 -translate-y-1/2 start-1.5 w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
             style={{ color: isGolden ? theme.accent : theme.textSecondary }}
             aria-label="تنفيذ البحث والانتقال للنتيجة"
           >
-            <Search size={17} strokeWidth={2.1} />
+            <Search size={15} strokeWidth={2.1} />
           </button>
           <input
             ref={searchInputRef}
@@ -421,7 +500,7 @@ export function AdhkarPage() {
               }
             }}
             placeholder="ابحث في الأذكار أو التصنيفات (الصباح، النوم، الاستيقاظ)..."
-            className="w-full min-h-[46px] ps-11 pe-10 py-2.5 rounded-2xl border text-sm focus:outline-none surface-card"
+            className="w-full min-h-[38px] ps-9 pe-9 py-1.5 rounded-xl border text-xs focus:outline-none surface-card"
             style={{
               backgroundColor: theme.card,
               borderColor: searchQuery ? theme.accent : theme.border,
@@ -435,11 +514,11 @@ export function AdhkarPage() {
                 setSearchQuery('');
                 searchInputRef.current?.focus();
               }}
-              className="absolute top-1/2 -translate-y-1/2 end-1.5 w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+              className="absolute top-1/2 -translate-y-1/2 end-1.5 w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
               style={{ color: theme.textSecondary }}
               aria-label="مسح البحث"
             >
-              <X size={15} strokeWidth={2.2} />
+              <X size={14} strokeWidth={2.2} />
             </button>
           )}
         </div>
@@ -463,7 +542,7 @@ export function AdhkarPage() {
                 }}
                 type="button"
                 onClick={() => handleSelectCategory(cat.id)}
-                className="shrink-0 min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all active:scale-95 cursor-pointer whitespace-nowrap"
                 style={
                   active
                     ? {
@@ -485,7 +564,7 @@ export function AdhkarPage() {
           })}
         </div>
 
-        {/* Unified Utility Deck: Audio Strip + List Completion Progress */}
+        {/* Unified Utility Deck: Audio Strip + Controls + List Completion Progress */}
         <section
           className="rounded-2xl border overflow-hidden divide-y surface-card"
           style={{
@@ -493,10 +572,10 @@ export function AdhkarPage() {
             borderColor: audioState.activeId ? theme.accent : theme.border,
           }}
         >
-          <div className="px-4 py-2.5 flex items-center justify-between gap-2.5" style={{ borderColor: theme.border }}>
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="px-3 py-2 flex items-center justify-between gap-2" style={{ borderColor: theme.border }}>
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: isGolden
                     ? 'rgba(245, 196, 81, 0.16)'
@@ -521,35 +600,160 @@ export function AdhkarPage() {
                     ? audioState.activeTitle || SUDAIS_RECITER_NAME_AR
                     : `صوتيات الأذكار · ${SUDAIS_RECITER_NAME_AR}`}
                 </p>
-                <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                <p className="text-[11px] truncate tabular-nums" style={{ color: theme.textSecondary }}>
                   {audioState.activeId
                     ? audioState.source === 'sudais_quran'
                       ? audioState.trackCount > 1
                         ? `تلاوة ${SUDAIS_RECITER_NAME_AR} (${audioState.trackIndex + 1}/${audioState.trackCount})`
-                        : `تلاوة مباشرة بصوت ${SUDAIS_RECITER_NAME_AR}`
+                        : audioState.queueCount > 1 && audioState.autoAdvance
+                          ? `تلاوة ${SUDAIS_RECITER_NAME_AR} · ${audioState.queueIndex + 1}/${audioState.queueCount}`
+                          : `تلاوة مباشرة بصوت ${SUDAIS_RECITER_NAME_AR}`
                       : audioState.source === 'hisn_mp3'
-                        ? `${HISN_RECITER_NAME_AR} (الأذكار النبوية غير مسجلة بصوت السديس)`
-                        : 'قراءة عربية صوتية للذكر'
+                        ? audioState.queueCount > 1 && audioState.autoAdvance
+                          ? `${HISN_RECITER_NAME_AR} · ${audioState.queueIndex + 1}/${audioState.queueCount}`
+                          : `${HISN_RECITER_NAME_AR} (الأذكار النبوية غير مسجلة بصوت السديس)`
+                        : audioState.queueCount > 1 && audioState.autoAdvance
+                          ? `قراءة عربية صوتية · ${audioState.queueIndex + 1}/${audioState.queueCount}`
+                          : 'قراءة عربية صوتية للذكر'
                     : 'تلاوة السديس للأذكار القرآنية، وتسجيل حصن المسلم للأذكار النبوية'}
                 </p>
               </div>
             </div>
 
-            {audioState.activeId && (
-              <button
-                type="button"
-                onClick={() => adhkarAudioService.stop()}
-                className="min-h-[36px] px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
-                style={{
-                  backgroundColor: theme.buttonBg,
-                  color: theme.buttonText,
-                }}
-                aria-label="إيقاف الصوت"
-              >
-                <Square size={12} fill="currentColor" />
-                <span>إيقاف</span>
-              </button>
+            {audioState.activeId ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {audioState.queueCount > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => adhkarAudioService.playPrevious()}
+                      disabled={audioState.queueIndex <= 0}
+                      className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-opacity disabled:opacity-35 hover:opacity-85"
+                      style={{
+                        borderColor: theme.border,
+                        color: theme.text,
+                      }}
+                      aria-label="الذكر السابق"
+                      title="الذكر السابق"
+                    >
+                      <SkipBack size={14} className={isRTL ? '-scale-x-100' : undefined} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => adhkarAudioService.playNext()}
+                      disabled={audioState.queueIndex >= audioState.queueCount - 1}
+                      className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-opacity disabled:opacity-35 hover:opacity-85"
+                      style={{
+                        borderColor: theme.border,
+                        color: theme.text,
+                      }}
+                      aria-label="الذكر التالي"
+                      title="الذكر التالي"
+                    >
+                      <SkipForward size={14} className={isRTL ? '-scale-x-100' : undefined} />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => adhkarAudioService.stop()}
+                  className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: theme.buttonBg,
+                    color: theme.buttonText,
+                  }}
+                  aria-label="إيقاف الصوت"
+                >
+                  <Square size={11} fill="currentColor" />
+                  <span>إيقاف</span>
+                </button>
+              </div>
+            ) : (
+              filteredAdhkar.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handlePlayAll}
+                  className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: theme.buttonBg,
+                    color: theme.buttonText,
+                  }}
+                  aria-label="تشغيل جميع الأذكار المعروضة"
+                >
+                  <Play size={12} fill="currentColor" className={isRTL ? '-scale-x-100' : undefined} />
+                  <span>تشغيل الكل</span>
+                </button>
+              )
             )}
+          </div>
+
+          <div
+            className="px-4 py-2 flex items-center justify-between gap-2 flex-wrap"
+            style={{ borderColor: theme.border }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const nextSound = !settings.sound;
+                updateSettings({ sound: nextSound });
+                if (nextSound) {
+                  soundService.playClickSync();
+                }
+              }}
+              className="min-h-[36px] px-2.5 py-1 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={{
+                borderColor: settings.sound ? theme.accent : theme.border,
+                color: settings.sound ? theme.text : theme.textSecondary,
+                backgroundColor: settings.sound
+                  ? isGolden
+                    ? 'rgba(245, 196, 81, 0.12)'
+                    : isDarkLike
+                      ? 'rgba(212, 168, 83, 0.14)'
+                      : 'rgba(27, 67, 50, 0.06)'
+                  : 'transparent',
+              }}
+              aria-label={settings.sound ? 'كتم صوت العداد' : 'تفعيل صوت العداد'}
+            >
+              {settings.sound ? (
+                <Volume2 size={14} style={{ color: theme.accent }} />
+              ) : (
+                <VolumeX size={14} />
+              )}
+              <span>{settings.sound ? 'صوت العداد: مفعل' : 'صوت العداد: صامت'}</span>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                السرعة
+              </span>
+              {[0.85, 1, 1.15].map((spd) => {
+                const currentSpeed = Math.round((settings.ttsSpeed || 1) * 100) / 100;
+                const active = Math.abs(currentSpeed - spd) < 0.06;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => handleSelectSpeed(spd)}
+                    className="min-h-[34px] min-w-[44px] px-2 rounded-xl border text-[11px] font-extrabold tabular-nums cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: theme.buttonBg,
+                            color: theme.buttonText,
+                            borderColor: theme.buttonBg,
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            color: theme.textSecondary,
+                            borderColor: theme.border,
+                          }
+                    }
+                  >
+                    {spd}x
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {filteredAdhkar.length > 0 &&
@@ -742,8 +946,8 @@ export function AdhkarPage() {
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+          <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
             {filteredAdhkar.map((item) => {
               const count = getCount(item.id);
               const target = item.repeatCount ?? 1;
@@ -763,7 +967,7 @@ export function AdhkarPage() {
                   ref={(el) => {
                     cardRefs.current[item.id] = el;
                   }}
-                  className="cv-auto surface-card rounded-[24px] border overflow-hidden flex flex-col justify-between transition-colors px-5 py-4"
+                  className="cv-auto surface-card rounded-[18px] border overflow-hidden flex flex-col justify-between transition-colors px-3.5 py-3"
                   style={{
                     backgroundColor: theme.card,
                     borderColor: isHighlighted
@@ -803,7 +1007,7 @@ export function AdhkarPage() {
                       <button
                         type="button"
                         onClick={() => handleSpeak(item.id, item.arabicText, item.title)}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer"
                         style={
                           isSpeaking
                             ? { backgroundColor: theme.buttonBg, color: theme.buttonText }
@@ -825,45 +1029,67 @@ export function AdhkarPage() {
                         }
                       >
                         {isLoadingAudio ? (
-                          <Loader2 size={15} className="animate-spin" />
+                          <Loader2 size={14} className="animate-spin" />
                         ) : isSpeaking ? (
-                          <Square size={15} />
+                          <Square size={14} />
                         ) : (
-                          <Volume2 size={15} />
+                          <Volume2 size={14} />
                         )}
                       </button>
 
                       <button
                         type="button"
                         onClick={() => void handleCopy(item.arabicText, item.title)}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                         style={{ color: theme.text }}
                         aria-label="نسخ"
                         title="نسخ"
                       >
-                        <Copy size={15} />
+                        <Copy size={14} />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => void handleShare(item.arabicText, item.title)}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                         style={{ color: theme.text }}
                         aria-label={t('share') || 'مشاركة'}
                         title={t('share') || 'مشاركة'}
                       >
-                        <Share2 size={15} />
+                        <Share2 size={14} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePracticeInTasbih(item)}
+                        className="h-8 px-2 rounded-lg flex items-center gap-1 text-[10.5px] font-extrabold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
+                        style={{ color: theme.accent }}
+                        aria-label={
+                          currentLanguage === 'ar' || currentLanguage === 'ur'
+                            ? 'التسبيح بهذا الذكر في المسبحة'
+                            : 'Practice in Tasbih'
+                        }
+                        title={
+                          currentLanguage === 'ar' || currentLanguage === 'ur'
+                            ? 'التسبيح بهذا الذكر في المسبحة'
+                            : 'Practice in Tasbih'
+                        }
+                      >
+                        <CircleDot size={13} strokeWidth={2.2} />
+                        <span className="hidden sm:inline">
+                          {currentLanguage === 'ar' || currentLanguage === 'ur' ? 'للمسبحة' : 'Tasbih'}
+                        </span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => toggleFavorite(item.id)}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
                         aria-label="مفضلة"
                         title="مفضلة"
                       >
                         <Star
-                          size={16}
+                          size={15}
                           color={fav ? theme.accent : theme.textSecondary}
                           fill={fav ? theme.accent : 'none'}
                         />
@@ -872,10 +1098,10 @@ export function AdhkarPage() {
                   </div>
 
                   {/* Generous Calligraphy Body */}
-                  <div className="py-5 flex-1 flex flex-col justify-center" style={{ color: theme.text }}>
+                  <div className="py-3.5 flex-1 flex flex-col justify-center" style={{ color: theme.text }}>
                     {item.title && (
                       <p
-                        className="text-center text-xs font-extrabold mb-3"
+                        className="text-center text-[11px] font-extrabold mb-2"
                         style={{ color: isGolden ? '#FFD166' : theme.accent }}
                       >
                         {item.title}
@@ -883,7 +1109,7 @@ export function AdhkarPage() {
                     )}
 
                     <p
-                      className="font-quran text-[23px] leading-[2.1] text-center whitespace-pre-line"
+                      className="font-quran text-[19px] leading-[1.95] text-center whitespace-pre-line"
                       style={{ color: theme.text }}
                     >
                       {item.arabicText}
@@ -892,7 +1118,7 @@ export function AdhkarPage() {
 
                   {/* Counter Footer */}
                   <div
-                    className="pt-3.5 border-t flex items-center justify-between gap-3"
+                    className="pt-2.5 border-t flex items-center justify-between gap-2.5"
                     style={{ borderColor: theme.border }}
                   >
                     <button
@@ -902,7 +1128,7 @@ export function AdhkarPage() {
                         if (settings.vibration) hapticService.trigger('undo');
                       }}
                       disabled={count <= 0}
-                      className="w-11 h-11 rounded-2xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
+                      className="w-9 h-9 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
                       style={{
                         backgroundColor: 'transparent',
                         borderColor: theme.border,
@@ -911,13 +1137,13 @@ export function AdhkarPage() {
                       aria-label={t('undo') || 'تراجع'}
                       title={t('undo') || 'تراجع'}
                     >
-                      <Undo2 size={17} />
+                      <Undo2 size={15} />
                     </button>
 
                     <PolygonCounter
                       count={count}
                       target={target}
-                      size={84}
+                      size={68}
                       onPress={() => handleTapCounter(item.id, target)}
                     />
 
@@ -928,7 +1154,7 @@ export function AdhkarPage() {
                         if (settings.vibration) hapticService.trigger('reset');
                       }}
                       disabled={count <= 0}
-                      className="w-11 h-11 rounded-2xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
+                      className="w-9 h-9 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
                       style={{
                         backgroundColor: 'transparent',
                         borderColor: theme.border,
@@ -937,7 +1163,7 @@ export function AdhkarPage() {
                       aria-label={t('reset') || 'تصفير'}
                       title={t('reset') || 'تصفير'}
                     >
-                      <RotateCcw size={17} />
+                      <RotateCcw size={15} />
                     </button>
                   </div>
                 </article>

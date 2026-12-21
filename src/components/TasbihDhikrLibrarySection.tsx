@@ -172,20 +172,20 @@ export function TasbihDhikrLibrarySection({
   return (
     <section
       aria-label={isArabic ? 'مكتبة الأذكار' : 'Dhikr Library'}
-      className="w-full max-w-[960px] mx-auto px-4 pt-2 pb-8 flex-1 flex flex-col gap-6"
+      className="w-full px-3 sm:px-5 lg:px-7 pt-2 pb-6 md:pb-5 flex-1 flex flex-col gap-3"
     >
       {/* Library Title + Search + Custom Preset Trigger */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <h1
-              className="text-xl sm:text-2xl font-extrabold tracking-tight"
+              className="text-lg sm:text-xl font-extrabold tracking-tight"
               style={{ color: surfaceStyle.color }}
             >
               {isArabic ? 'مكتبة الأذكار' : 'Dhikr Library'}
             </h1>
             <p
-              className="text-xs sm:text-sm mt-0.5 tabular-nums"
+              className="text-[11px] sm:text-xs mt-0.5 tabular-nums"
               style={{ color: mutedTextColor }}
             >
               {isArabic
@@ -200,13 +200,13 @@ export function TasbihDhikrLibrarySection({
               if (vibrationEnabled) hapticService.trigger('select');
               onOpenAddCustomModal();
             }}
-            className="min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 cursor-pointer"
+            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 cursor-pointer"
             style={{
               backgroundColor: accentColor,
               color: activeButtonText,
             }}
           >
-            <Plus size={16} strokeWidth={2.5} />
+            <Plus size={14} strokeWidth={2.5} />
             <span>{isArabic ? 'ذكر مخصص' : 'Custom Dhikr'}</span>
           </button>
         </div>
@@ -217,8 +217,8 @@ export function TasbihDhikrLibrarySection({
           style={surfaceStyle}
         >
           <Search
-            size={16}
-            className="ms-3.5 shrink-0"
+            size={15}
+            className="ms-3 shrink-0"
             style={{ color: mutedTextColor }}
             aria-hidden="true"
           />
@@ -232,34 +232,34 @@ export function TasbihDhikrLibrarySection({
                 : 'Search saved dhikr or presets...'
             }
             aria-label={isArabic ? 'بحث في مكتبة الأذكار' : 'Search Dhikr Library'}
-            className="w-full min-h-[44px] px-3 py-2 bg-transparent text-sm focus:outline-none"
+            className="w-full min-h-[36px] px-2.5 py-1.5 bg-transparent text-xs focus:outline-none"
             style={{ color: surfaceStyle.color }}
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer shrink-0"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
               style={{ color: mutedTextColor }}
               aria-label={isArabic ? 'مسح البحث' : 'Clear search'}
             >
-              <X size={16} />
+              <X size={15} />
             </button>
           )}
         </div>
       </div>
 
       {/* Section 1: Saved Dhikrs (Active List) */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2.5">
         <div className="flex items-baseline justify-between gap-2">
           <h2
-            className="text-sm sm:text-base font-extrabold"
+            className="text-xs sm:text-sm font-extrabold"
             style={{ color: surfaceStyle.color }}
           >
             {isArabic ? 'قائمتي المحفوظة' : 'Saved Presets'}
           </h2>
           <span
-            className="text-xs font-semibold tabular-nums"
+            className="text-[11px] font-semibold tabular-nums"
             style={{ color: mutedTextColor }}
           >
             {isArabic
@@ -270,7 +270,7 @@ export function TasbihDhikrLibrarySection({
 
         {filteredSavedList.length === 0 ? (
           <div
-            className="rounded-2xl border p-5 text-center text-sm"
+            className="rounded-2xl border p-4 text-center text-xs"
             style={{ ...surfaceStyle, color: mutedTextColor }}
           >
             {isArabic
@@ -278,7 +278,7 @@ export function TasbihDhikrLibrarySection({
               : 'No saved dhikr matches your search'}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
             {filteredSavedList.map(({ item, idx }) => {
               const isActive = idx === activeDhikrIndex;
               const safeTarget = Math.max(1, item.targetCount || 33);
@@ -287,17 +287,17 @@ export function TasbihDhikrLibrarySection({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors duration-150"
+                  className="rounded-2xl border p-3 flex flex-col justify-between gap-2.5 transition-colors duration-150"
                   style={{
                     ...surfaceStyle,
                     borderColor: isActive ? accentColor : surfaceStyle.borderColor,
                   }}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
                       <p
                         dir="rtl"
-                        className="font-quran text-xl font-bold leading-relaxed"
+                        className="font-quran text-lg font-bold leading-relaxed"
                         style={{ color: surfaceStyle.color }}
                       >
                         {item.arabicText}
@@ -305,14 +305,14 @@ export function TasbihDhikrLibrarySection({
                       {item.transliteration && (
                         <p
                           dir="ltr"
-                          className="text-xs font-bold mt-0.5 truncate"
+                          className="text-[11px] font-bold mt-0.5 truncate"
                           style={{ color: accentColor }}
                         >
                           {item.transliteration}
                         </p>
                       )}
                       <p
-                        className="text-xs mt-1 tabular-nums"
+                        className="text-[11px] mt-0.5 tabular-nums"
                         style={{ color: mutedTextColor }}
                       >
                         {isArabic
@@ -325,7 +325,7 @@ export function TasbihDhikrLibrarySection({
                       <button
                         type="button"
                         onClick={() => onDeleteSavedDhikr(item.id)}
-                        className="min-w-[44px] min-h-[44px] -me-2 -mt-2 rounded-xl flex items-center justify-center opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                        className="min-w-[36px] min-h-[36px] -me-1.5 -mt-1.5 rounded-xl flex items-center justify-center opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
                         style={{ color: mutedTextColor }}
                         aria-label={
                           isArabic
@@ -334,7 +334,7 @@ export function TasbihDhikrLibrarySection({
                         }
                         title={isArabic ? 'حذف من المحفوظات' : 'Remove from saved'}
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </div>
@@ -368,7 +368,7 @@ export function TasbihDhikrLibrarySection({
                             type="button"
                             onClick={() => onUpdateTarget(item.id, targetOpt)}
                             aria-pressed={selectedTarget}
-                            className="min-w-[40px] min-h-[36px] px-2 rounded-lg border text-xs font-extrabold tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            className="min-w-[34px] min-h-[30px] px-2 rounded-lg border text-[11px] font-extrabold tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0"
                             style={
                               selectedTarget
                                 ? {
@@ -391,7 +391,7 @@ export function TasbihDhikrLibrarySection({
                     <button
                       type="button"
                       onClick={() => onSwitchToDhikr(idx)}
-                      className="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 cursor-pointer"
+                      className="min-h-[34px] px-3 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95 cursor-pointer"
                       style={
                         isActive
                           ? {
@@ -407,12 +407,12 @@ export function TasbihDhikrLibrarySection({
                     >
                       {isActive ? (
                         <>
-                          <Check size={14} strokeWidth={2.8} />
+                          <Check size={13} strokeWidth={2.8} />
                           <span>{isArabic ? 'نشط · فتح العدّاد' : 'Active · Open'}</span>
                         </>
                       ) : (
                         <>
-                          <ArrowRight size={14} className={isArabic ? 'rotate-180' : ''} />
+                          <ArrowRight size={13} className={isArabic ? 'rotate-180' : ''} />
                           <span>{isArabic ? 'تفعيل الآن' : 'Switch'}</span>
                         </>
                       )}
@@ -432,17 +432,17 @@ export function TasbihDhikrLibrarySection({
       />
 
       {/* Section 2: Common Dhikr Presets Catalog */}
-      <div className="flex flex-col gap-3.5">
-        <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-2">
             <h2
-              className="text-sm sm:text-base font-extrabold"
+              className="text-xs sm:text-sm font-extrabold"
               style={{ color: surfaceStyle.color }}
             >
               {isArabic ? 'الأذكار الشائعة والمأثورة' : 'Common Dhikr Presets'}
             </h2>
             <span
-              className="text-xs font-semibold tabular-nums"
+              className="text-[11px] font-semibold tabular-nums"
               style={{ color: mutedTextColor }}
             >
               {filteredPresets.length}
@@ -467,7 +467,7 @@ export function TasbihDhikrLibrarySection({
                     if (vibrationEnabled) hapticService.trigger('select');
                     setSelectedCategory(cat.id);
                   }}
-                  className="min-h-[40px] px-3.5 py-2 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
                   style={
                     active
                       ? {
@@ -491,7 +491,7 @@ export function TasbihDhikrLibrarySection({
 
         {filteredPresets.length === 0 ? (
           <div
-            className="rounded-2xl border p-6 text-center text-sm"
+            className="rounded-2xl border p-5 text-center text-xs"
             style={{ ...surfaceStyle, color: mutedTextColor }}
           >
             {isArabic
@@ -499,7 +499,7 @@ export function TasbihDhikrLibrarySection({
               : 'No common presets match your filter'}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
             {filteredPresets.map((preset) => {
               const chosenTarget = getChosenTarget(preset);
               const savedIdx = findSavedMatchIndex(preset.arabicText, chosenTarget);
@@ -509,12 +509,12 @@ export function TasbihDhikrLibrarySection({
               return (
                 <article
                   key={preset.id}
-                  className="rounded-2xl border p-4 flex flex-col justify-between gap-3.5"
+                  className="rounded-2xl border p-3 flex flex-col justify-between gap-2.5"
                   style={surfaceStyle}
                 >
                   <div>
                     <div
-                      className="text-xs font-semibold mb-1.5 flex items-center gap-1.5 flex-wrap"
+                      className="text-[11px] font-semibold mb-1 flex items-center gap-1.5 flex-wrap"
                       style={{ color: mutedTextColor }}
                     >
                       <span>{isArabic ? preset.categoryLabelAr : preset.categoryLabelEn}</span>
@@ -528,7 +528,7 @@ export function TasbihDhikrLibrarySection({
 
                     <h3
                       dir="rtl"
-                      className="font-quran text-xl sm:text-[22px] font-bold leading-relaxed"
+                      className="font-quran text-lg font-bold leading-relaxed"
                       style={{ color: surfaceStyle.color }}
                     >
                       {preset.arabicText}
@@ -536,14 +536,14 @@ export function TasbihDhikrLibrarySection({
 
                     <p
                       dir="ltr"
-                      className="text-xs font-bold mt-1"
+                      className="text-[11px] font-bold mt-0.5"
                       style={{ color: accentColor }}
                     >
                       {preset.transliteration}
                     </p>
                     <p
                       dir="ltr"
-                      className="text-xs mt-0.5 leading-snug"
+                      className="text-[11px] mt-0.5 leading-snug"
                       style={{ color: mutedTextColor }}
                     >
                       {preset.translation}
@@ -551,10 +551,10 @@ export function TasbihDhikrLibrarySection({
                   </div>
 
                   {/* Pre-set target options & Save / Switch actions */}
-                  <div className="flex flex-col gap-2.5 pt-1">
+                  <div className="flex flex-col gap-2 pt-0.5">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className="text-xs font-semibold"
+                        className="text-[11px] font-semibold"
                         style={{ color: mutedTextColor }}
                       >
                         {isArabic ? 'العدد المستهدف:' : 'Preset target:'}
@@ -578,7 +578,7 @@ export function TasbihDhikrLibrarySection({
                                 }));
                               }}
                               aria-pressed={isTargetChosen}
-                              className="min-w-[42px] min-h-[36px] px-2.5 rounded-lg border text-xs font-extrabold tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              className="min-w-[34px] min-h-[30px] px-2 rounded-lg border text-[11px] font-extrabold tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               style={
                                 isTargetChosen
                                   ? {
@@ -603,7 +603,7 @@ export function TasbihDhikrLibrarySection({
                       <button
                         type="button"
                         onClick={() => handleSaveOnly(preset)}
-                        className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                        className="flex-1 min-h-[36px] px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
                         style={{
                           borderColor: isSaved ? accentColor : surfaceStyle.borderColor,
                           color: isSaved ? accentColor : surfaceStyle.color,
@@ -611,12 +611,12 @@ export function TasbihDhikrLibrarySection({
                       >
                         {isSaved ? (
                           <>
-                            <BookmarkCheck size={15} />
+                            <BookmarkCheck size={14} />
                             <span>{isArabic ? 'محفوظ' : 'Saved'}</span>
                           </>
                         ) : (
                           <>
-                            <BookmarkPlus size={15} />
+                            <BookmarkPlus size={14} />
                             <span>{isArabic ? 'حفظ' : 'Save'}</span>
                           </>
                         )}
@@ -625,7 +625,7 @@ export function TasbihDhikrLibrarySection({
                       <button
                         type="button"
                         onClick={() => handleUsePresetNow(preset)}
-                        className="flex-1 min-h-[44px] px-3 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap transition-transform duration-150 active:scale-95 cursor-pointer"
+                        className="flex-1 min-h-[36px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap transition-transform duration-150 active:scale-95 cursor-pointer"
                         style={{
                           backgroundColor: accentColor,
                           color: activeButtonText,
@@ -633,13 +633,13 @@ export function TasbihDhikrLibrarySection({
                       >
                         {isCurrentlyActive ? (
                           <>
-                            <Check size={15} strokeWidth={2.8} />
+                            <Check size={14} strokeWidth={2.8} />
                             <span>{isArabic ? 'فتح العدّاد' : 'Open Counter'}</span>
                           </>
                         ) : (
                           <>
                             <ArrowRight
-                              size={15}
+                              size={14}
                               className={isArabic ? 'rotate-180' : ''}
                             />
                             <span>

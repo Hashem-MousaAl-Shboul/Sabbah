@@ -27,7 +27,7 @@ const POLYGON_POINTS = (() => {
 export const PolygonCounter = memo(function PolygonCounter({
   count,
   target,
-  size = 90,
+  size = 72,
   onPress,
 }: PolygonCounterProps) {
   const theme = useTheme();
@@ -101,14 +101,14 @@ export const PolygonCounter = memo(function PolygonCounter({
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span
-          className="text-xl font-extrabold leading-none tabular-nums"
+          className="text-lg font-extrabold leading-none tabular-nums"
           style={{ color: countColor }}
         >
           {count.toLocaleString('ar-SA')}
         </span>
         {target !== undefined && (
           <span
-            className="text-[10px] font-semibold mt-1 tabular-nums"
+            className="text-[9px] font-semibold mt-0.5 tabular-nums"
             style={{ color: targetColor }}
           >
             /{target.toLocaleString('ar-SA')}

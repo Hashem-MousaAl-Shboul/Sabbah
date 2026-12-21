@@ -2,12 +2,15 @@ import { createContext, useContext } from 'react';
 
 export type ToastType = 'success' | 'error' | 'info';
 
+export type ConfirmIcon = 'logout' | 'warning' | 'reset' | 'delete';
+
 export interface ConfirmOptions {
   title: string;
   message: string;
   confirmText?: string;
   cancelText?: string;
   destructive?: boolean;
+  icon?: ConfirmIcon;
   onConfirm: () => void | Promise<void>;
 }
 

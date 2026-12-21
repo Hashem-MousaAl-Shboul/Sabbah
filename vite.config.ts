@@ -9,6 +9,23 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    dedupe: ['react', 'react-dom'],
+  },
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      '@tanstack/react-query',
+      'lucide-react',
+      'recharts',
+      'i18n-js',
+      'firebase/app',
+      'firebase/auth',
+      'firebase/firestore',
+    ],
   },
   build: {
     target: 'es2020',

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Colors } from '@/constants/colors';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
 import {
@@ -10,19 +10,38 @@ import {
   type ThemeTokens,
 } from '@/theme/themeTokens';
 
+function getSystemPrefersDark(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { settings } = useTasbihStore();
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => getSystemPrefersDark());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mql.matches);
+    mql.addEventListener?.('change', onChange);
+    return () => mql.removeEventListener?.('change', onChange);
+  }, []);
 
   const tokens = useMemo<ThemeTokens>(() => {
-    const mode: ThemeMode =
-      settings.theme === 'light'
+    const mode: ThemeMode = settings.followSystemTheme
+      ? systemPrefersDark
+        ? 'dark'
+        : 'light'
+      : settings.theme === 'light'
         ? 'light'
-        : settings.theme === 'golden'
-          ? 'golden'
-          : 'dark';
-    const isGolden = mode === 'golden';
+        : 'dark';
+    const isGolden = false;
     const isDark = mode === 'dark';
-    const isDarkLike = isDark || isGolden;
+    const isDarkLike = isDark;
 
     const baseColors = isGolden
       ? Colors.golden
@@ -76,10 +95,30 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, [
     settings.theme,
+    settings.followSystemTheme,
+    systemPrefersDark,
     settings.colorTheme,
     settings.backgroundTheme,
     settings.customBackgroundUri,
   ]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rootBg =
+      tokens.mode === 'light' &&
+      tokens.backgroundTheme.key !== 'default' &&
+      tokens.backgroundTheme.key !== 'custom'
+        ? tokens.backgroundTheme.colors[0]
+        : tokens.background;
+    document.documentElement.dataset.theme = tokens.mode;
+    document.documentElement.style.backgroundColor = rootBg;
+    document.body.style.backgroundColor = rootBg;
+
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', rootBg);
+    }
+  }, [tokens.mode, tokens.background, tokens.backgroundTheme]);
 
   return <ThemeContext.Provider value={tokens}>{children}</ThemeContext.Provider>;
 }

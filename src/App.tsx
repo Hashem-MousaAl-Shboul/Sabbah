@@ -1,11 +1,13 @@
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, Suspense } from 'react';
 import { AppProviders } from '@/components/AppProviders';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ThemedBackground } from '@/components/ThemedBackground';
-import { OptimizedTabBar, type TabRoute } from '@/components/OptimizedTabBar';
+import { DesktopTopNav } from '@/components/DesktopTopNav';
+import { OptimizedTabBar } from '@/components/OptimizedTabBar';
 import { QuranMiniPlayer } from '@/components/QuranMiniPlayer';
 import { AdhanMiniPlayer } from '@/components/AdhanMiniPlayer';
 import { TasbihPage } from '@/pages/TasbihPage';
+import { useScreenRouter } from '@/hooks/useScreenRouter';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useFirestoreDailyStats } from '@/hooks/useFirestoreDailyStats';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
@@ -15,9 +17,14 @@ import { useAdhanStore } from '@/hooks/useAdhanStore';
 import { useTheme } from '@/theme/useTheme';
 import {
   checkAndTriggerScheduledReminders,
-  getMsUntilNextLocalTime,
+  getNextScheduledDelayMs,
+  registerNotificationServiceWorker,
 } from '@/utils/notificationService';
-
+import { soundService } from '@/utils/soundService';
+import { hapticService } from '@/utils/hapticService';
+import { speakExitDhikr, unlockExitDhikrSpeech } from '@/utils/exitDhikrService';
+import { tasbihLoopService } from '@/utils/tasbihLoopService';
+import { adhkarAudioService } from '@/utils/adhkarAudioService';
 import { lazyNamed } from '@/utils/lazyImport';
 
 const AdhkarPage = lazyNamed(() => import('@/pages/AdhkarPage'), 'AdhkarPage');
@@ -36,77 +43,6 @@ const PrivacyPolicyPage = lazyNamed(
 );
 const TermsOfUsePage = lazyNamed(() => import('@/pages/TermsOfUsePage'), 'TermsOfUsePage');
 
-type SubView =
-  | { type: 'tabs' }
-  | { type: 'statistics' }
-  | { type: 'privacy' }
-  | { type: 'terms' }
-  | { type: 'quran-reader'; surahNumber?: number; pageNumber?: number; ayahNumber?: number };
-
-const VALID_TABS = new Set<TabRoute>([
-  'tasbih',
-  'adhan',
-  'qibla',
-  'quran',
-  'adhkar',
-  'settings',
-]);
-
-function parseHashRoute(hash: string): { tab?: TabRoute; subView: SubView } {
-  const cleaned = (hash || '').replace(/^#\/?/, '').trim();
-  if (!cleaned) return { tab: 'tasbih', subView: { type: 'tabs' } };
-
-  const [pathPart, queryPart] = cleaned.split('?');
-  const path = pathPart.toLowerCase();
-
-  if (path === 'statistics') return { subView: { type: 'statistics' } };
-  if (path === 'privacy') return { tab: 'settings', subView: { type: 'privacy' } };
-  if (path === 'terms') return { tab: 'settings', subView: { type: 'terms' } };
-  if (path === 'quran-reader') {
-    const params = new URLSearchParams(queryPart || '');
-    const surahParam = Number(params.get('surah'));
-    const pageParam = Number(params.get('page'));
-    const ayahParam = Number(params.get('ayah'));
-    return {
-      tab: 'quran',
-      subView: {
-        type: 'quran-reader',
-        surahNumber: Number.isFinite(surahParam) && surahParam > 0 ? surahParam : undefined,
-        pageNumber: Number.isFinite(pageParam) && pageParam > 0 ? pageParam : undefined,
-        ayahNumber: Number.isFinite(ayahParam) && ayahParam > 0 ? ayahParam : undefined,
-      },
-    };
-  }
-
-  if (VALID_TABS.has(path as TabRoute)) {
-    return { tab: path as TabRoute, subView: { type: 'tabs' } };
-  }
-
-  return { tab: 'tasbih', subView: { type: 'tabs' } };
-}
-
-function buildRouteHash(tab: TabRoute, subView: SubView): string {
-  switch (subView.type) {
-    case 'statistics':
-      return '#/statistics';
-    case 'privacy':
-      return '#/privacy';
-    case 'terms':
-      return '#/terms';
-    case 'quran-reader': {
-      const params = new URLSearchParams();
-      if (subView.surahNumber) params.set('surah', String(subView.surahNumber));
-      if (subView.pageNumber) params.set('page', String(subView.pageNumber));
-      if (subView.ayahNumber) params.set('ayah', String(subView.ayahNumber));
-      const qs = params.toString();
-      return qs ? `#/quran-reader?${qs}` : '#/quran-reader';
-    }
-    case 'tabs':
-    default:
-      return `#/${tab}`;
-  }
-}
-
 function PageLoadingFallback() {
   const theme = useTheme();
   return (
@@ -123,81 +59,83 @@ function PageLoadingFallback() {
 }
 
 function AppShell() {
-  const initialRoute =
-    typeof window !== 'undefined'
-      ? parseHashRoute(window.location.hash)
-      : { tab: 'tasbih' as TabRoute, subView: { type: 'tabs' } as SubView };
-
-  const [activeTab, setActiveTab] = useState<TabRoute>(initialRoute.tab ?? 'tasbih');
-  const [subView, setSubView] = useState<SubView>(initialRoute.subView);
-  const { settings, stats, getTodayStats } = useTasbihStore();
+  const {
+    activeTab,
+    subView,
+    visitedTabs,
+    navigateTo,
+    openSubView,
+    openReader,
+    goBack,
+    isScreenActive,
+  } = useScreenRouter();
+  const { settings, stats, activeDhikr } = useTasbihStore();
   const { user: authUser } = useFirestoreDailyStats({ localStats: stats, autoSync: true });
-  const { t, currentLanguage } = useLanguageStore();
+  const { t } = useLanguageStore();
   const { showToast } = useDialog();
-  const { currentSurah } = useQuranAudio();
+  const { currentSurah, isPlaying: isQuranPlaying } = useQuranAudio();
   const { isAdhanPlaying, isAdhanPaused, isAdhanLoading, playingMuezzinId } = useAdhanStore();
-  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
 
-  const syncHash = useCallback((nextTab: TabRoute, nextSubView: SubView) => {
-    if (typeof window === 'undefined') return;
-    const targetHash = buildRouteHash(nextTab, nextSubView);
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
-    }
-  }, []);
+  const exitConfigRef = useRef({
+    enabled: settings.exitDhikrEnabled ?? true,
+    phraseId: settings.exitDhikrPhraseId ?? 'rotate',
+    activeDhikrArabic: activeDhikr?.arabicText,
+    isQuranPlaying,
+    isAdhanPlaying,
+    ttsSpeed: settings.ttsSpeed,
+  });
+  exitConfigRef.current = {
+    enabled: settings.exitDhikrEnabled ?? true,
+    phraseId: settings.exitDhikrPhraseId ?? 'rotate',
+    activeDhikrArabic: activeDhikr?.arabicText,
+    isQuranPlaying,
+    isAdhanPlaying,
+    ttsSpeed: settings.ttsSpeed,
+  };
 
-  const navigateTo = useCallback(
-    (nextTab: TabRoute, nextSubView: SubView = { type: 'tabs' }) => {
-      setActiveTab(nextTab);
-      setSubView(nextSubView);
-      syncHash(nextTab, nextSubView);
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-    },
-    [syncHash]
-  );
-
-  // Sync browser Back/Forward buttons & manual hash edits
   useEffect(() => {
-    const handleHashChange = () => {
-      const parsed = parseHashRoute(window.location.hash);
-      if (parsed.tab) {
-        setActiveTab(parsed.tab);
-      }
-      setSubView(parsed.subView);
-      window.scrollTo({ top: 0, behavior: 'auto' });
+    const handleUnlock = () => {
+      unlockExitDhikrSpeech();
     };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    const triggerExitSpeech = () => {
+      const cfg = exitConfigRef.current;
+      speakExitDhikr({
+        enabled: cfg.enabled,
+        phraseId: cfg.phraseId,
+        activeDhikrArabic: cfg.activeDhikrArabic,
+        isOtherAudioPlaying:
+          cfg.isQuranPlaying || cfg.isAdhanPlaying || tasbihLoopService.getState().isPlaying,
+        rate: cfg.ttsSpeed ? Math.max(0.75, Math.min(1.15, cfg.ttsSpeed * 0.9)) : 0.9,
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        triggerExitSpeech();
+      }
+    };
+
+    window.addEventListener('pointerdown', handleUnlock, { passive: true, once: true });
+    window.addEventListener('keydown', handleUnlock, { passive: true, once: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', triggerExitSpeech);
+
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', triggerExitSpeech);
+    };
   }, []);
 
-  // Sync dynamic document title with active view and language
+  // Coordinate kept-alive screen audio cleanly when leaving Tasbih or Adhkar
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const brand = isArabic ? 'سبّح' : 'Sabbah';
-    let sectionTitle = brand;
-    if (subView.type === 'statistics') {
-      sectionTitle = `${isArabic ? 'الإحصائيات' : 'Statistics'} · ${brand}`;
-    } else if (subView.type === 'privacy') {
-      sectionTitle = `${isArabic ? 'سياسة الخصوصية' : 'Privacy Policy'} · ${brand}`;
-    } else if (subView.type === 'terms') {
-      sectionTitle = `${isArabic ? 'شروط الاستخدام' : 'Terms of Use'} · ${brand}`;
-    } else if (subView.type === 'quran-reader') {
-      sectionTitle = `${isArabic ? 'المصحف الشريف' : 'Noble Quran'} · ${brand}`;
-    } else {
-      const tabTitles: Record<TabRoute, string> = {
-        tasbih: isArabic ? 'التسبيح | سبّح' : 'Tasbih | Sabbah',
-        adhan: isArabic ? 'الأذان ومواقيت الصلاة · سبّح' : 'Adhan & Prayer Times · Sabbah',
-        qibla: isArabic ? 'اتجاه القبلة · سبّح' : 'Qibla Direction · Sabbah',
-        quran: isArabic ? 'القرآن الكريم · سبّح' : 'Noble Quran · Sabbah',
-        adhkar: isArabic ? 'حصن المسلم والأذكار · سبّح' : 'Adhkar · Sabbah',
-        settings: isArabic ? 'الإعدادات · سبّح' : 'Settings · Sabbah',
-      };
-      sectionTitle = tabTitles[activeTab] || brand;
+    if (!isScreenActive('tasbih')) {
+      tasbihLoopService.stop();
     }
-    document.title = sectionTitle;
-  }, [activeTab, subView, isArabic]);
+    if (!isScreenActive('adhkar')) {
+      adhkarAudioService.stop();
+    }
+  }, [isScreenActive]);
 
   // Idle preload secondary tab chunks after initial render so tab switches feel instant
   useEffect(() => {
@@ -217,89 +155,79 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    const dailyTasbihOn = settings.dailyTasbihReminderEnabled ?? true;
-    if (!settings.notifications && !dailyTasbihOn) return;
+    if (!settings.notifications) return;
 
-    const tasbihTime = settings.dailyTasbihReminderTime || '21:00';
-    const todayStats = getTodayStats();
-    const dailyGoal = settings.dailyGoal || 100;
-    const remaining = Math.max(0, dailyGoal - todayStats.count);
-    const dailyTasbihBody = isArabic
-      ? remaining > 0
-        ? `حان وقت وردك اليومي من التسبيح · متبقي ${remaining} تسبيحة لإكمال هدفك`
-        : 'حان وقت التذكير اليومي بالتسبيح والذكر — تقبّل الله طاعتكم'
-      : remaining > 0
-        ? `Daily Tasbih Reminder · ${remaining} remaining toward your daily goal`
-        : 'Daily Tasbih Reminder — take a peaceful moment for dhikr';
+    void registerNotificationServiceWorker();
+
+    const morningTime = settings.morningReminderTime || '06:00';
+    const eveningTime = settings.eveningReminderTime || '18:00';
 
     const runCheck = () => {
       checkAndTriggerScheduledReminders({
         notificationsEnabled: settings.notifications,
-        morningTime: settings.morningReminderTime || '06:00',
-        eveningTime: settings.eveningReminderTime || '18:00',
-        dailyTasbihEnabled: dailyTasbihOn,
-        dailyTasbihTime: tasbihTime,
-        dailyTasbihBody,
+        morningTime,
+        eveningTime,
+        dailyTasbihEnabled: false,
         title: t('appName') || 'سبّح',
         morningBody: t('morningReminderBody') || 'حان وقت أذكار الصباح والتسبيح',
         eveningBody: t('eveningReminderBody') || 'حان وقت أذكار المساء والاستغفار',
         onInAppReminder: (message) => {
           showToast(message, 'info');
+          if (settings.sound) {
+            soundService.playMilestoneSync();
+          }
+          if (settings.vibration) {
+            hapticService.trigger('milestone');
+          }
         },
       });
     };
 
-    runCheck();
-    const intervalId = window.setInterval(runCheck, 20_000);
-
-    // Also arm an exact timer to the scheduled minute so the local notification fires promptly
     let exactTimeoutId: number | null = null;
-    if (dailyTasbihOn) {
-      const ms = getMsUntilNextLocalTime(tasbihTime);
-      if (ms !== null && ms <= 24 * 60 * 60 * 1000) {
-        exactTimeoutId = window.setTimeout(runCheck, ms);
+    const armNextTimer = () => {
+      if (exactTimeoutId !== null) {
+        window.clearTimeout(exactTimeoutId);
+        exactTimeoutId = null;
       }
-    }
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        runCheck();
+      const ms = getNextScheduledDelayMs([morningTime, eveningTime]);
+      if (ms !== null && ms <= 24 * 60 * 60 * 1000) {
+        exactTimeoutId = window.setTimeout(() => {
+          runCheck();
+          armNextTimer();
+        }, ms);
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+
+    runCheck();
+    armNextTimer();
+    const intervalId = window.setInterval(runCheck, 20_000);
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        runCheck();
+        armNextTimer();
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
 
     return () => {
       window.clearInterval(intervalId);
       if (exactTimeoutId !== null) {
         window.clearTimeout(exactTimeoutId);
       }
-      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
     };
   }, [
     settings.notifications,
     settings.morningReminderTime,
     settings.eveningReminderTime,
-    settings.dailyTasbihReminderEnabled,
-    settings.dailyTasbihReminderTime,
-    settings.dailyGoal,
-    getTodayStats,
-    isArabic,
+    settings.sound,
+    settings.vibration,
     showToast,
     t,
   ]);
-
-  const openReader = (params: {
-    surahNumber?: number;
-    pageNumber?: number;
-    ayahNumber?: number;
-  }) => {
-    navigateTo(activeTab, {
-      type: 'quran-reader',
-      surahNumber: params.surahNumber,
-      pageNumber: params.pageNumber,
-      ayahNumber: params.ayahNumber,
-    });
-  };
 
   const hasFloatingAdhanBar = Boolean(
     activeTab !== 'adhan' &&
@@ -309,21 +237,25 @@ function AppShell() {
   const hasFloatingQuranBar = Boolean(currentSurah);
   const extraBottomClearanceClass =
     hasFloatingAdhanBar && hasFloatingQuranBar
-      ? 'pb-36'
+      ? 'pb-36 md:pb-24'
       : hasFloatingAdhanBar || hasFloatingQuranBar
-        ? 'pb-20'
-        : '';
+        ? 'pb-20 md:pb-16'
+        : activeTab === 'tasbih'
+          ? ''
+          : 'md:pb-6';
 
   if (subView.type === 'quran-reader') {
     return (
       <ErrorBoundary onResetRoute={() => navigateTo('quran', { type: 'tabs' })}>
         <Suspense fallback={<PageLoadingFallback />}>
-          <QuranReaderPage
-            initialSurahNumber={subView.surahNumber}
-            initialPageNumber={subView.pageNumber}
-            initialAyahNumber={subView.ayahNumber}
-            onBack={() => navigateTo(activeTab, { type: 'tabs' })}
-          />
+          <div className="min-h-dvh flex flex-col animate-screen-enter">
+            <QuranReaderPage
+              initialSurahNumber={subView.surahNumber}
+              initialPageNumber={subView.pageNumber}
+              initialAyahNumber={subView.ayahNumber}
+              onBack={goBack}
+            />
+          </div>
         </Suspense>
       </ErrorBoundary>
     );
@@ -334,50 +266,142 @@ function AppShell() {
       <ErrorBoundary onResetRoute={() => navigateTo('tasbih', { type: 'tabs' })}>
         <Suspense fallback={<PageLoadingFallback />}>
           {subView.type === 'statistics' && (
-            <StatisticsPage onBack={() => navigateTo(activeTab, { type: 'tabs' })} />
+            <div className="flex-1 flex flex-col animate-screen-enter">
+              <StatisticsPage onBack={goBack} />
+            </div>
           )}
           {subView.type === 'privacy' && (
-            <PrivacyPolicyPage onBack={() => navigateTo('settings', { type: 'tabs' })} />
+            <div className="flex-1 flex flex-col animate-screen-enter">
+              <PrivacyPolicyPage onBack={goBack} />
+            </div>
           )}
           {subView.type === 'terms' && (
-            <TermsOfUsePage onBack={() => navigateTo('settings', { type: 'tabs' })} />
+            <div className="flex-1 flex flex-col animate-screen-enter">
+              <TermsOfUsePage onBack={goBack} />
+            </div>
           )}
 
-          {subView.type === 'tabs' && (
-            <>
-              <div className={`flex-1 flex flex-col ${extraBottomClearanceClass}`}>
-                {activeTab === 'tasbih' && (
+          {/* Kept-alive Tab Viewport: preserves scroll, search queries, and sub-tabs across switches */}
+          <div
+            className={
+              subView.type === 'tabs'
+                ? 'flex-1 flex flex-col'
+                : 'hidden'
+            }
+            aria-hidden={subView.type !== 'tabs'}
+          >
+            <DesktopTopNav
+              activeTab={activeTab}
+              onSelectTab={(tab) => navigateTo(tab, { type: 'tabs' })}
+              onOpenStatistics={() => openSubView({ type: 'statistics' })}
+              profilePhotoURL={authUser?.photoURL ?? null}
+            />
+
+            <div className={`flex-1 flex flex-col ${extraBottomClearanceClass}`}>
+              {visitedTabs.has('tasbih') && (
+                <div
+                  className={
+                    activeTab === 'tasbih'
+                      ? 'flex-1 flex flex-col animate-screen-enter'
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'tasbih'}
+                >
                   <TasbihPage
-                    onOpenStatistics={() => navigateTo(activeTab, { type: 'statistics' })}
+                    onOpenStatistics={() => openSubView({ type: 'statistics' }, { sourceTab: 'tasbih' })}
                   />
-                )}
-                {activeTab === 'adhan' && <AdhanPage />}
-                {activeTab === 'qibla' && <QiblaPage />}
-                {activeTab === 'quran' && <QuranPage onOpenReader={openReader} />}
-                {activeTab === 'adhkar' && <AdhkarPage />}
-                {activeTab === 'settings' && (
-                  <SettingsPage
-                    onOpenStatistics={() => navigateTo('settings', { type: 'statistics' })}
-                    onOpenPrivacy={() => navigateTo('settings', { type: 'privacy' })}
-                    onOpenTerms={() => navigateTo('settings', { type: 'terms' })}
-                  />
-                )}
-              </div>
+                </div>
+              )}
 
-              <AdhanMiniPlayer
-                hidden={activeTab === 'adhan'}
-                onOpenAdhan={() => navigateTo('adhan', { type: 'tabs' })}
-              />
-              <QuranMiniPlayer
-                onOpenReader={(surahNum) => openReader({ surahNumber: surahNum })}
-              />
-              <OptimizedTabBar
-                activeTab={activeTab}
-                onSelectTab={(tab) => navigateTo(tab, { type: 'tabs' })}
-                profilePhotoURL={authUser?.photoURL ?? null}
-              />
-            </>
-          )}
+              {visitedTabs.has('adhan') && (
+                <div
+                  className={
+                    activeTab === 'adhan'
+                      ? 'flex-1 flex flex-col animate-screen-enter'
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'adhan'}
+                >
+                  <AdhanPage />
+                </div>
+              )}
+
+              {visitedTabs.has('qibla') && (
+                <div
+                  className={
+                    activeTab === 'qibla'
+                      ? 'flex-1 flex flex-col animate-screen-enter'
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'qibla'}
+                >
+                  <QiblaPage />
+                </div>
+              )}
+
+              {visitedTabs.has('quran') && (
+                <div
+                  className={
+                    activeTab === 'quran'
+                      ? 'flex-1 flex flex-col animate-screen-enter'
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'quran'}
+                >
+                  <QuranPage onOpenReader={openReader} />
+                </div>
+              )}
+
+              {visitedTabs.has('adhkar') && (
+                <div
+                  className={
+                    activeTab === 'adhkar'
+                      ? 'flex-1 flex flex-col animate-screen-enter'
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'adhkar'}
+                >
+                  <AdhkarPage />
+                </div>
+              )}
+
+              {visitedTabs.has('settings') && (
+                <div
+                  className={
+                    activeTab === 'settings'
+                      ? 'flex-1 flex flex-col animate-screen-enter'
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'settings'}
+                >
+                  <SettingsPage
+                    onOpenStatistics={() =>
+                      openSubView({ type: 'statistics' }, { sourceTab: 'settings' })
+                    }
+                    onOpenPrivacy={() =>
+                      openSubView({ type: 'privacy' }, { sourceTab: 'settings' })
+                    }
+                    onOpenTerms={() =>
+                      openSubView({ type: 'terms' }, { sourceTab: 'settings' })
+                    }
+                  />
+                </div>
+              )}
+            </div>
+
+            <AdhanMiniPlayer
+              hidden={activeTab === 'adhan'}
+              onOpenAdhan={() => navigateTo('adhan', { type: 'tabs' })}
+            />
+            <QuranMiniPlayer
+              onOpenReader={(surahNum) => openReader({ surahNumber: surahNum })}
+            />
+            <OptimizedTabBar
+              activeTab={activeTab}
+              onSelectTab={(tab) => navigateTo(tab, { type: 'tabs' })}
+              profilePhotoURL={authUser?.photoURL ?? null}
+            />
+          </div>
         </Suspense>
       </ErrorBoundary>
     </ThemedBackground>

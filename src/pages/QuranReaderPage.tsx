@@ -58,6 +58,7 @@ import { RECITER_NAMES } from '@/utils/ttsService';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/useTheme';
 import { hapticService } from '@/utils/hapticService';
+import { recordVersesRead } from '@/utils/recitationStats';
 
 interface QuranReaderPageProps {
   initialSurahNumber?: number;
@@ -145,6 +146,9 @@ export function QuranReaderPage({
   const [autoFollowAyah, setAutoFollowAyah] = useState(true);
   const scrolledToInitialRef = useRef(false);
   const jumpSearchInputRef = useRef<HTMLInputElement>(null);
+  const readerContentRef = useRef<HTMLDivElement>(null);
+  const pendingReadVersesRef = useRef<Set<string>>(new Set());
+  const readFlushTimerRef = useRef<number | null>(null);
 
   const surahMeta = getSurahByNumber(surahNumber);
 
@@ -187,6 +191,74 @@ export function QuranReaderPage({
       });
     }
   }, [mode, surahNumber, surahMeta, selectedAyah, query.data, setLastRead]);
+
+  // Track genuinely read verses as they enter the viewport (debounced & deduplicated per day)
+  useEffect(() => {
+    const verses = query.data?.verses;
+    if (!verses || verses.length === 0) return;
+
+    const pendingSet = pendingReadVersesRef.current;
+
+    const queueVerses = (keys: string[]) => {
+      if (keys.length === 0) return;
+      for (const k of keys) {
+        pendingSet.add(k);
+      }
+      if (readFlushTimerRef.current !== null) return;
+      readFlushTimerRef.current = window.setTimeout(() => {
+        readFlushTimerRef.current = null;
+        const batch = Array.from(pendingSet);
+        pendingSet.clear();
+        if (batch.length > 0) {
+          recordVersesRead(batch);
+        }
+      }, 900);
+    };
+
+    const container = readerContentRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') {
+      if (mode === 'page') {
+        queueVerses(verses.map((v) => `${v.surahNumber || surahNumber}:${v.numberInSurah}`));
+      }
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleKeys: string[] = [];
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const attr = (entry.target as HTMLElement).getAttribute('data-ayah');
+          if (!attr) continue;
+          const [sStr, aStr] = attr.split('-');
+          const sNum = Number(sStr);
+          const aNum = Number(aStr);
+          if (sNum > 0 && aNum > 0) {
+            visibleKeys.push(`${sNum}:${aNum}`);
+          }
+          observer.unobserve(entry.target);
+        }
+        queueVerses(visibleKeys);
+      },
+      { threshold: 0.2 }
+    );
+
+    const nodes = container.querySelectorAll('[data-ayah]');
+    nodes.forEach((node) => observer.observe(node));
+
+    return () => {
+      observer.disconnect();
+      if (readFlushTimerRef.current !== null) {
+        window.clearTimeout(readFlushTimerRef.current);
+        readFlushTimerRef.current = null;
+        const batch = Array.from(pendingSet);
+        pendingSet.clear();
+        if (batch.length > 0) {
+          recordVersesRead(batch);
+        }
+      }
+    };
+  }, [query.data?.verses, mode, surahNumber, readerDisplayMode]);
 
   // Auto-scroll to target Ayah when opened from Bookmark, Juz, Hizb, or Last Read
   useEffect(() => {
@@ -376,6 +448,7 @@ export function QuranReaderPage({
   const handleToggleBookmark = (verse: Verse) => {
     triggerTouchFeedback();
     const sNum = verse.surahNumber || surahNumber;
+    recordVersesRead([`${sNum}:${verse.numberInSurah}`]);
     const meta = getSurahByNumber(sNum);
     const added = toggleBookmark({
       surahNumber: sNum,
@@ -410,7 +483,7 @@ export function QuranReaderPage({
     }
   };
 
-  const pageBg = isGolden ? '#0B0A07' : isDarkLike ? '#141824' : '#F7F5EE';
+  const pageBg = theme.background;
   const controlAccent = isGolden ? '#F5C451' : isDarkLike ? '#D4A853' : '#3E6B54';
   const controlBg = isGolden ? theme.cardElevated : isDarkLike ? theme.cardElevated : '#EBF0E1';
   const primaryFill = isGolden ? theme.buttonBg : isDarkLike ? '#D4A853' : '#3E6B54';
@@ -418,10 +491,10 @@ export function QuranReaderPage({
 
   const footerBottomSpacer =
     selectedVerseObj && readerDisplayMode === 'mushaf'
-      ? 'pb-56'
+      ? 'pb-44'
       : currentSurah && currentAyah
-        ? 'pb-44'
-        : 'pb-36';
+        ? 'pb-36'
+        : 'pb-28';
 
   return (
     <div
@@ -444,7 +517,7 @@ export function QuranReaderPage({
                 triggerTouchFeedback();
                 setFontSize(fontSize - 2);
               }}
-              className="w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
+              className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
               style={{
                 backgroundColor: controlBg,
                 color: controlAccent,
@@ -453,7 +526,7 @@ export function QuranReaderPage({
               aria-label="تصغير الخط"
               title="تصغير الخط"
             >
-              <Minus size={17} strokeWidth={2.3} />
+              <Minus size={15} strokeWidth={2.3} />
             </button>
             <button
               type="button"
@@ -462,7 +535,7 @@ export function QuranReaderPage({
                 triggerTouchFeedback();
                 setFontSize(fontSize + 2);
               }}
-              className="w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
+              className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer border disabled:opacity-40 active:scale-95 transition-all"
               style={{
                 backgroundColor: controlBg,
                 color: controlAccent,
@@ -471,15 +544,15 @@ export function QuranReaderPage({
               aria-label="تكبير الخط"
               title="تكبير الخط"
             >
-              <Plus size={17} strokeWidth={2.3} />
+              <Plus size={15} strokeWidth={2.3} />
             </button>
           </div>
         }
       />
 
-      <main className="w-full max-w-[780px] mx-auto px-4 flex-1 flex flex-col gap-4">
+      <main className="w-full max-w-3xl mx-auto px-3 sm:px-6 flex-1 flex flex-col gap-2.5">
         {/* Top Reader Toolbar: Prev / Quick Jump / Mode / Display / Next */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <button
             type="button"
             disabled={mode === 'surah' ? surahNumber <= 1 : pageNumber <= 1}
@@ -495,7 +568,7 @@ export function QuranReaderPage({
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="min-h-[44px] flex items-center gap-1 px-3.5 py-2 rounded-xl border text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[36px] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: theme.card,
               borderColor: theme.border,
@@ -503,18 +576,18 @@ export function QuranReaderPage({
             }}
           >
             {isRTL ? (
-              <ChevronRight size={16} strokeWidth={2.2} />
+              <ChevronRight size={14} strokeWidth={2.2} />
             ) : (
-              <ChevronLeft size={16} strokeWidth={2.2} />
+              <ChevronLeft size={14} strokeWidth={2.2} />
             )}
             <span>السابق</span>
           </button>
 
-          <div className="flex items-center gap-1.5 flex-wrap justify-center">
+          <div className="flex items-center gap-1 flex-wrap justify-center">
             <button
               type="button"
               onClick={() => handleOpenSearchModal('surah')}
-              className="w-11 h-11 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-all"
+              className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-all"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
@@ -523,28 +596,28 @@ export function QuranReaderPage({
               aria-label="البحث والانتقال السريع في القرآن"
               title="البحث في السور والآيات"
             >
-              <Search size={17} strokeWidth={2.2} />
+              <Search size={15} strokeWidth={2.2} />
             </button>
 
             <button
               type="button"
               onClick={() => handleOpenSearchModal(mode)}
-              className="min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[36px] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
                 color: theme.text,
               }}
             >
-              <BookOpen size={14} strokeWidth={2.1} style={{ color: controlAccent }} />
+              <BookOpen size={13} strokeWidth={2.1} style={{ color: controlAccent }} />
               <span>{mode === 'page' ? 'تغيير الصفحة / السورة' : 'اختيار سورة / صفحة'}</span>
-              <ChevronDown size={14} strokeWidth={2.2} style={{ color: controlAccent }} />
+              <ChevronDown size={13} strokeWidth={2.2} style={{ color: controlAccent }} />
             </button>
 
             <button
               type="button"
               onClick={handleToggleReaderMode}
-              className="min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[36px] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: controlBg,
                 borderColor: isGolden ? theme.border : 'transparent',
@@ -552,9 +625,9 @@ export function QuranReaderPage({
               }}
             >
               {mode === 'surah' ? (
-                <FileText size={14} strokeWidth={2.1} />
+                <FileText size={13} strokeWidth={2.1} />
               ) : (
-                <BookOpenText size={14} strokeWidth={2.1} />
+                <BookOpenText size={13} strokeWidth={2.1} />
               )}
               <span>{mode === 'surah' ? t('pageTab') || 'بالصفحة' : t('surahTab') || 'بالسورة'}</span>
             </button>
@@ -567,7 +640,7 @@ export function QuranReaderPage({
                   readerDisplayMode === 'mushaf' ? 'tafsir' : 'mushaf'
                 );
               }}
-              className="min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[36px] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0"
               style={
                 readerDisplayMode === 'tafsir'
                   ? {
@@ -583,9 +656,9 @@ export function QuranReaderPage({
               }
             >
               {readerDisplayMode === 'tafsir' ? (
-                <BookOpenText size={15} strokeWidth={2.1} />
+                <BookOpenText size={13} strokeWidth={2.1} />
               ) : (
-                <ScrollText size={15} strokeWidth={2.1} />
+                <ScrollText size={13} strokeWidth={2.1} />
               )}
               <span>{readerDisplayMode === 'tafsir' ? 'المصحف' : 'التفسير'}</span>
             </button>
@@ -606,7 +679,7 @@ export function QuranReaderPage({
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="min-h-[44px] flex items-center gap-1 px-3.5 py-2 rounded-xl border text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[36px] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: theme.card,
               borderColor: theme.border,
@@ -615,9 +688,9 @@ export function QuranReaderPage({
           >
             <span>التالي</span>
             {isRTL ? (
-              <ChevronLeft size={16} strokeWidth={2.2} />
+              <ChevronLeft size={14} strokeWidth={2.2} />
             ) : (
-              <ChevronRight size={16} strokeWidth={2.2} />
+              <ChevronRight size={14} strokeWidth={2.2} />
             )}
           </button>
         </div>
@@ -648,46 +721,49 @@ export function QuranReaderPage({
             </button>
           </div>
         ) : (
-          <FullSurahDisplay
-            verses={query.data.verses}
-            surahNumber={mode === 'surah' ? surahNumber : query.data.verses[0]?.surahNumber ?? 1}
-            fontSize={fontSize}
-            selectedAyah={selectedAyah}
-            selectedSurah={selectedSurahForAyah}
-            activeAudioSurah={currentSurah}
-            activeAudioAyah={currentAyah}
-            isAudioPlaying={isPlaying}
-            displayMode={readerDisplayMode}
-            tafsirMap={tafsirQuery.data}
-            tafsirLoading={tafsirQuery.isLoading}
-            isBookmarked={isBookmarked}
-            copiedAyahKey={copiedAyahKey}
-            onToggleBookmark={handleToggleBookmark}
-            onCopyVerse={(v) => void handleCopyVerse(v)}
-            onPlayFromAyah={(ayahNum, sNum) => {
-              triggerTouchFeedback();
-              playAyah(sNum, ayahNum, selectedReciter);
-            }}
-            onSelectAyah={(ayahNum, sNum) => {
-              triggerTouchFeedback();
-              setSelectedAyah(ayahNum);
-              setSelectedSurahForAyah(sNum);
-              const meta = getSurahByNumber(sNum);
-              setLastRead({
-                surahNumber: sNum,
-                surahName: meta?.name ?? query.data.surahName,
-                ayahNumber: ayahNum,
-              });
-            }}
-          />
+          <div ref={readerContentRef}>
+            <FullSurahDisplay
+              verses={query.data.verses}
+              surahNumber={mode === 'surah' ? surahNumber : query.data.verses[0]?.surahNumber ?? 1}
+              fontSize={fontSize}
+              selectedAyah={selectedAyah}
+              selectedSurah={selectedSurahForAyah}
+              activeAudioSurah={currentSurah}
+              activeAudioAyah={currentAyah}
+              isAudioPlaying={isPlaying}
+              displayMode={readerDisplayMode}
+              tafsirMap={tafsirQuery.data}
+              tafsirLoading={tafsirQuery.isLoading}
+              isBookmarked={isBookmarked}
+              copiedAyahKey={copiedAyahKey}
+              onToggleBookmark={handleToggleBookmark}
+              onCopyVerse={(v) => void handleCopyVerse(v)}
+              onPlayFromAyah={(ayahNum, sNum) => {
+                triggerTouchFeedback();
+                playAyah(sNum, ayahNum, selectedReciter);
+              }}
+              onSelectAyah={(ayahNum, sNum) => {
+                triggerTouchFeedback();
+                setSelectedAyah(ayahNum);
+                setSelectedSurahForAyah(sNum);
+                recordVersesRead([`${sNum}:${ayahNum}`]);
+                const meta = getSurahByNumber(sNum);
+                setLastRead({
+                  surahNumber: sNum,
+                  surahName: meta?.name ?? query.data.surahName,
+                  ayahNumber: ayahNum,
+                });
+              }}
+            />
+          </div>
         )}
       </main>
 
       {/* Selected Ayah Floating Action Bar (only in Mushaf mode when an ayah is selected) */}
       {selectedVerseObj && readerDisplayMode === 'mushaf' && (
-        <div className="fixed bottom-[82px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-[540px]">
+        <div className="fixed bottom-[58px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-20px)] max-w-[390px]">
           <div
-            className="rounded-2xl px-3.5 py-2 border shadow-xl backdrop-blur-md flex items-center justify-between gap-2"
+            className="rounded-2xl px-3 py-1.5 border shadow-xl backdrop-blur-md flex items-center justify-between gap-2"
             style={{
               backgroundColor: isGolden
                 ? 'rgba(26, 22, 12, 0.97)'
@@ -698,7 +774,7 @@ export function QuranReaderPage({
             }}
           >
             <div className="min-w-0">
-              <p className="text-xs font-extrabold truncate" style={{ color: theme.text }}>
+              <p className="text-[11px] font-extrabold truncate" style={{ color: theme.text }}>
                 سورة {getSurahByNumber(selectedVerseObj.surahNumber || surahNumber)?.name ?? query.data?.surahName} · آية{' '}
                 {toArabicDigits(selectedVerseObj.numberInSurah)}
               </p>
@@ -715,19 +791,19 @@ export function QuranReaderPage({
                     selectedReciter
                   );
                 }}
-                className="min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                className="min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1"
                 style={{ backgroundColor: primaryFill, color: primaryInk }}
                 aria-label="الاستماع من هذه الآية"
                 title="الاستماع من هذه الآية"
               >
-                <Play size={14} fill="currentColor" strokeWidth={2} />
+                <Play size={13} fill="currentColor" strokeWidth={2} />
                 <span>استماع</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToggleBookmark(selectedVerseObj)}
-                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+                className="min-w-[34px] min-h-[34px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
                 style={{
                   color: isBookmarked(
                     selectedVerseObj.surahNumber || surahNumber,
@@ -740,7 +816,7 @@ export function QuranReaderPage({
                 title="حفظ علامة مرجعية"
               >
                 <Bookmark
-                  size={17}
+                  size={15}
                   strokeWidth={2.1}
                   fill={
                     isBookmarked(
@@ -756,16 +832,16 @@ export function QuranReaderPage({
               <button
                 type="button"
                 onClick={() => void handleCopyVerse(selectedVerseObj)}
-                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+                className="min-w-[34px] min-h-[34px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
                 style={{ color: theme.textSecondary }}
                 aria-label="نسخ الآية"
                 title="نسخ الآية"
               >
                 {copiedAyahKey ===
                 `${selectedVerseObj.surahNumber || surahNumber}-${selectedVerseObj.numberInSurah}` ? (
-                  <Check size={17} strokeWidth={2.3} style={{ color: controlAccent }} />
+                  <Check size={15} strokeWidth={2.3} style={{ color: controlAccent }} />
                 ) : (
-                  <Copy size={17} strokeWidth={2.1} />
+                  <Copy size={15} strokeWidth={2.1} />
                 )}
               </button>
 
@@ -775,10 +851,10 @@ export function QuranReaderPage({
                   triggerTouchFeedback();
                   setReaderDisplayMode('tafsir');
                 }}
-                className="min-h-[44px] px-3 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                className="min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1"
                 style={{ backgroundColor: controlBg, color: controlAccent }}
               >
-                <ScrollText size={14} strokeWidth={2.2} />
+                <ScrollText size={13} strokeWidth={2.2} />
                 <span>التفسير</span>
               </button>
 
@@ -788,11 +864,11 @@ export function QuranReaderPage({
                   setSelectedAyah(undefined);
                   setSelectedSurahForAyah(undefined);
                 }}
-                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+                className="min-w-[34px] min-h-[34px] rounded-xl flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
                 style={{ color: theme.textSecondary }}
                 aria-label="إغلاق شريط الآية"
               >
-                <X size={17} strokeWidth={2.1} />
+                <X size={15} strokeWidth={2.1} />
               </button>
             </div>
           </div>
@@ -811,20 +887,20 @@ export function QuranReaderPage({
           borderColor: theme.border,
         }}
       >
-        <div className="w-full max-w-[780px] mx-auto px-4 py-2.5">
+        <div className="w-full max-w-3xl mx-auto px-3 sm:px-6 py-1.5">
           {audioError && (
-            <p className="text-[11px] font-bold text-red-500 mb-1 text-center">
+            <p className="text-[10.5px] font-bold text-red-500 mb-1 text-center">
               {t('audioNetworkError') || 'تعذر تشغيل التلاوة، يرجى المحاولة لاحقاً'}
             </p>
           )}
 
           {/* Live Ayah Tracking Header & Seekbar when active */}
           {currentSurah && currentAyah && (
-            <div className="space-y-1.5 mb-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+            <div className="space-y-1 mb-1.5">
+              <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold">
                 <div className="flex items-center gap-1.5 min-w-0" style={{ color: controlAccent }}>
                   <Volume2
-                    size={14}
+                    size={13}
                     strokeWidth={2.2}
                     className={isPlaying ? 'animate-pulse shrink-0' : 'shrink-0'}
                   />
@@ -840,7 +916,7 @@ export function QuranReaderPage({
                     triggerTouchFeedback();
                     setAutoFollowAyah((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl border text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[28px] px-2.5 py-0.5 rounded-xl border text-[10.5px] font-bold cursor-pointer shrink-0 transition-colors"
                   style={
                     autoFollowAyah
                       ? {
@@ -857,7 +933,7 @@ export function QuranReaderPage({
                   aria-pressed={autoFollowAyah}
                   title="تفعيل أو إيقاف التمرير التلقائي مع التلاوة"
                 >
-                  <Crosshair size={12} strokeWidth={2.3} />
+                  <Crosshair size={11} strokeWidth={2.3} />
                   <span>{autoFollowAyah ? 'تتبع الآيات: مفعل' : 'تتبع الآيات: متوقف'}</span>
                 </button>
               </div>
@@ -865,7 +941,7 @@ export function QuranReaderPage({
               {isCurrentAudio && (
                 <div className="flex items-center gap-2">
                   <span
-                    className="text-[11px] font-bold w-11 text-center tabular-nums"
+                    className="text-[10.5px] font-bold w-10 text-center tabular-nums"
                     style={{ color: theme.textSecondary }}
                   >
                     {formatSeconds(position)}
@@ -881,7 +957,7 @@ export function QuranReaderPage({
                     aria-label="تقديم أو تأخير التلاوة"
                   />
                   <span
-                    className="text-[11px] font-bold w-11 text-center tabular-nums"
+                    className="text-[10.5px] font-bold w-10 text-center tabular-nums"
                     style={{ color: theme.textSecondary }}
                   >
                     {formatSeconds(duration)}
@@ -898,25 +974,25 @@ export function QuranReaderPage({
                 triggerTouchFeedback();
                 setShowReciterModal(true);
               }}
-              className="min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-transform active:scale-95"
+              className="min-h-[36px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 transition-transform active:scale-95"
               style={{
                 backgroundColor: controlBg,
                 borderColor: isGolden ? theme.border : 'transparent',
                 color: controlAccent,
               }}
             >
-              <Headphones size={15} strokeWidth={2.2} />
-              <span className="max-w-[110px] truncate">{RECITER_NAMES[selectedReciter]}</span>
+              <Headphones size={14} strokeWidth={2.2} />
+              <span className="max-w-[96px] truncate">{RECITER_NAMES[selectedReciter]}</span>
             </button>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => {
                   triggerTouchFeedback();
                   toggleRepeatMode();
                 }}
-                className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center border transition-all active:scale-95 cursor-pointer"
+                className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border transition-all active:scale-95 cursor-pointer"
                 style={
                   repeatMode !== 'none'
                     ? {
@@ -945,14 +1021,14 @@ export function QuranReaderPage({
                       : 'بدون تكرار'
                 }
               >
-                <Repeat size={16} strokeWidth={2.2} />
+                <Repeat size={14} strokeWidth={2.2} />
                 {repeatMode === 'surah' && (
-                  <span className="absolute top-1 end-1 text-[9px] font-black leading-none">
+                  <span className="absolute top-0.5 end-0.5 text-[8.5px] font-black leading-none">
                     ١
                   </span>
                 )}
                 {repeatMode === 'ayah' && (
-                  <span className="absolute -top-1 -end-1 px-1 py-0.5 rounded-full text-[8px] font-black leading-none bg-black/75 text-white">
+                  <span className="absolute -top-1 -end-1 px-1 py-0.5 rounded-full text-[7.5px] font-black leading-none bg-black/75 text-white">
                     آية
                   </span>
                 )}
@@ -966,7 +1042,7 @@ export function QuranReaderPage({
                     triggerTouchFeedback();
                     prevAyah();
                   }}
-                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center disabled:opacity-35 active:scale-95 transition-all cursor-pointer"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center disabled:opacity-35 active:scale-95 transition-all cursor-pointer"
                   style={{
                     backgroundColor: theme.card,
                     borderColor: theme.border,
@@ -976,9 +1052,9 @@ export function QuranReaderPage({
                   title="الآية السابقة"
                 >
                   {isRTL ? (
-                    <SkipForward size={16} strokeWidth={2.2} />
+                    <SkipForward size={14} strokeWidth={2.2} />
                   ) : (
-                    <SkipBack size={16} strokeWidth={2.2} />
+                    <SkipBack size={14} strokeWidth={2.2} />
                   )}
                 </button>
               )}
@@ -997,16 +1073,16 @@ export function QuranReaderPage({
                     playSurah(activeAudioSurah, selectedReciter, startAt);
                   }
                 }}
-                className="w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                className="w-10 h-10 rounded-full flex items-center justify-center shadow-md hover:opacity-90 active:scale-95 transition-all cursor-pointer"
                 style={{ backgroundColor: primaryFill, color: primaryInk }}
                 aria-label={isCurrentAudio && isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
               >
                 {isCurrentAudio && audioLoading ? (
-                  <Loader2 size={19} strokeWidth={2.2} className="animate-spin" />
+                  <Loader2 size={17} strokeWidth={2.2} className="animate-spin" />
                 ) : isCurrentAudio && isPlaying ? (
-                  <Pause size={19} fill="currentColor" strokeWidth={1.8} />
+                  <Pause size={17} fill="currentColor" strokeWidth={1.8} />
                 ) : (
-                  <Play size={19} fill="currentColor" strokeWidth={1.8} className="ms-0.5" />
+                  <Play size={17} fill="currentColor" strokeWidth={1.8} className="ms-0.5" />
                 )}
               </button>
 
@@ -1019,7 +1095,7 @@ export function QuranReaderPage({
                       triggerTouchFeedback();
                       nextAyah();
                     }}
-                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center disabled:opacity-35 active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center disabled:opacity-35 active:scale-95 transition-all cursor-pointer"
                     style={{
                       backgroundColor: theme.card,
                       borderColor: theme.border,
@@ -1029,9 +1105,9 @@ export function QuranReaderPage({
                     title="الآية التالية"
                   >
                     {isRTL ? (
-                      <SkipBack size={16} strokeWidth={2.2} />
+                      <SkipBack size={14} strokeWidth={2.2} />
                     ) : (
-                      <SkipForward size={16} strokeWidth={2.2} />
+                      <SkipForward size={14} strokeWidth={2.2} />
                     )}
                   </button>
                   <button
@@ -1040,7 +1116,7 @@ export function QuranReaderPage({
                       triggerTouchFeedback();
                       seekTo(0);
                     }}
-                    className="hidden sm:flex w-11 h-11 rounded-xl border items-center justify-center active:scale-95 transition-all cursor-pointer"
+                    className="hidden sm:flex w-9 h-9 rounded-xl border items-center justify-center active:scale-95 transition-all cursor-pointer"
                     style={{
                       backgroundColor: theme.card,
                       borderColor: theme.border,
@@ -1049,7 +1125,7 @@ export function QuranReaderPage({
                     aria-label="إعادة الآية"
                     title="إعادة الآية"
                   >
-                    <RotateCcw size={16} strokeWidth={2.1} />
+                    <RotateCcw size={14} strokeWidth={2.1} />
                   </button>
                   <button
                     type="button"
@@ -1057,14 +1133,14 @@ export function QuranReaderPage({
                       triggerTouchFeedback();
                       stop();
                     }}
-                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border text-[#E06262] flex items-center justify-center hover:bg-rose-500/10 active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border text-[#E06262] flex items-center justify-center hover:bg-rose-500/10 active:scale-95 transition-all cursor-pointer"
                     style={{
                       backgroundColor: theme.card,
                       borderColor: theme.border,
                     }}
                     aria-label={t('stopRecitation') || 'إيقاف'}
                   >
-                    <Square size={14} fill="currentColor" strokeWidth={1.8} />
+                    <Square size={12} fill="currentColor" strokeWidth={1.8} />
                   </button>
                 </>
               )}
@@ -1081,32 +1157,32 @@ export function QuranReaderPage({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] max-h-[82vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl border"
+            className="w-full max-w-[330px] max-h-[80vh] flex flex-col rounded-t-[20px] sm:rounded-[20px] p-3 shadow-2xl border"
             style={{
               backgroundColor: theme.card,
               borderColor: theme.border,
               color: theme.text,
             }}
           >
-            <div className="w-10 h-1.5 rounded-full mx-auto mb-3 sm:hidden opacity-30 bg-current" />
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-extrabold flex items-center gap-2">
-                <BookOpen size={18} strokeWidth={2.2} style={{ color: controlAccent }} />
+            <div className="w-9 h-1 rounded-full mx-auto mb-2.5 sm:hidden opacity-30 bg-current" />
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className="text-base font-extrabold flex items-center gap-2">
+                <BookOpen size={16} strokeWidth={2.2} style={{ color: controlAccent }} />
                 <span>الانتقال السريع</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowSurahPicker(false)}
-                className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
                 style={{ color: theme.textSecondary }}
                 aria-label="إغلاق"
               >
-                <X size={18} strokeWidth={2.1} />
+                <X size={16} strokeWidth={2.1} />
               </button>
             </div>
 
             <div
-              className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl border mb-3"
+              className="grid grid-cols-2 gap-1 p-1 rounded-2xl border mb-2.5"
               style={{ backgroundColor: theme.cardElevated, borderColor: theme.border }}
             >
               <button
@@ -1115,14 +1191,14 @@ export function QuranReaderPage({
                   triggerTouchFeedback();
                   setJumpTab('surah');
                 }}
-                className="min-h-[42px] rounded-xl text-xs font-extrabold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                className="min-h-[34px] rounded-xl text-[11px] font-extrabold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
                 style={
                   jumpTab === 'surah'
                     ? { backgroundColor: primaryFill, color: primaryInk }
                     : { color: theme.textSecondary }
                 }
               >
-                <BookOpenText size={14} strokeWidth={2.2} />
+                <BookOpenText size={13} strokeWidth={2.2} />
                 <span>السور (١ - ١١٤)</span>
               </button>
               <button
@@ -1131,14 +1207,14 @@ export function QuranReaderPage({
                   triggerTouchFeedback();
                   setJumpTab('page');
                 }}
-                className="min-h-[42px] rounded-xl text-xs font-extrabold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                className="min-h-[34px] rounded-xl text-[11px] font-extrabold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
                 style={
                   jumpTab === 'page'
                     ? { backgroundColor: primaryFill, color: primaryInk }
                     : { color: theme.textSecondary }
                 }
               >
-                <FileText size={14} strokeWidth={2.2} />
+                <FileText size={13} strokeWidth={2.2} />
                 <span>الصفحات (١ - ٦٠٤)</span>
               </button>
             </div>
@@ -1246,244 +1322,244 @@ export function QuranReaderPage({
                   {filteredSurahsForJump.map((s) => {
                     const active = mode === 'surah' && s.number === surahNumber;
                     return (
-                      <button
-                        key={s.number}
-                        type="button"
-                        onClick={() => {
-                          triggerTouchFeedback();
-                          scrolledToInitialRef.current = true;
-                          setMode('surah');
-                          setSurahNumber(s.number);
-                          setSelectedAyah(undefined);
-                          setSelectedSurahForAyah(undefined);
-                          setShowSurahPicker(false);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer text-start"
-                        style={{
-                          borderColor: active ? controlAccent : theme.border,
-                          backgroundColor: active ? theme.primaryLight : theme.cardElevated,
-                        }}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span
-                            className="text-xs font-extrabold tabular-nums w-7 text-center shrink-0"
-                            style={{ color: controlAccent }}
-                          >
-                            {toArabicDigits(s.number)}
-                          </span>
-                          <span className="font-quran text-base font-bold truncate">
-                            سورة {s.name}
-                          </span>
-                        </div>
+                    <button
+                      key={s.number}
+                      type="button"
+                      onClick={() => {
+                        triggerTouchFeedback();
+                        scrolledToInitialRef.current = true;
+                        setMode('surah');
+                        setSurahNumber(s.number);
+                        setSelectedAyah(undefined);
+                        setSelectedSurahForAyah(undefined);
+                        setShowSurahPicker(false);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl border transition-colors cursor-pointer text-start"
+                      style={{
+                        borderColor: active ? controlAccent : theme.border,
+                        backgroundColor: active ? theme.primaryLight : theme.cardElevated,
+                      }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className="text-xs shrink-0 tabular-nums"
-                          style={{ color: theme.textSecondary }}
-                        >
-                          {toArabicDigits(s.numberOfAyahs)} آية
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  {normJumpSearch.length >= 3 &&
-                    (verseJumpHits.length > 0 || isSearchingJumpVerses) && (
-                      <div className="pt-2 space-y-1.5">
-                        <p
-                          className="text-xs font-extrabold px-1 flex items-center gap-1.5"
+                          className="text-[11px] font-extrabold tabular-nums w-6 text-center shrink-0"
                           style={{ color: controlAccent }}
                         >
-                          <BookOpenText size={13} strokeWidth={2.2} />
-                          <span>نتائج في الآيات</span>
-                          {isSearchingJumpVerses && <Loader2 size={12} className="animate-spin" />}
-                        </p>
-                        {verseJumpHits.map((hit) => (
-                          <button
-                            key={`${hit.surahNumber}-${hit.numberInSurah}`}
-                            type="button"
-                            onClick={() => {
-                              triggerTouchFeedback();
-                              scrolledToInitialRef.current = false;
-                              setMode('surah');
-                              setSurahNumber(hit.surahNumber);
-                              setSelectedAyah(hit.numberInSurah);
-                              setSelectedSurahForAyah(hit.surahNumber);
-                              setShowSurahPicker(false);
-                            }}
-                            className="w-full rounded-xl p-3 border text-start transition-colors cursor-pointer"
-                            style={{
-                              borderColor: theme.border,
-                              backgroundColor: theme.cardElevated,
-                            }}
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-1">
-                              <span
-                                className="text-xs font-extrabold tabular-nums"
-                                style={{ color: controlAccent }}
-                              >
-                                سورة {hit.surahName} · آية {toArabicDigits(hit.numberInSurah)}
-                              </span>
-                              <ArrowUpLeft size={13} strokeWidth={2.2} style={{ color: controlAccent }} />
-                            </div>
-                            <p
-                              className="font-quran text-base leading-relaxed line-clamp-2"
-                              style={{ color: theme.text }}
-                            >
-                              {hit.arabicText}
-                            </p>
-                          </button>
-                        ))}
+                          {toArabicDigits(s.number)}
+                        </span>
+                        <span className="font-quran text-sm font-bold truncate">
+                          سورة {s.name}
+                        </span>
                       </div>
-                    )}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col gap-3 flex-1 min-h-0">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const parsed = parseArabicOrLatinNumber(pageJumpInput);
-                    if (parsed === null || parsed < 1) return;
-                    triggerTouchFeedback();
-                    scrolledToInitialRef.current = true;
-                    setMode('page');
-                    setPageNumber(clampPageNumber(parsed));
-                    setSelectedAyah(undefined);
-                    setSelectedSurahForAyah(undefined);
-                    setShowSurahPicker(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={pageJumpInput}
-                    onChange={(e) => setPageJumpInput(e.target.value)}
-                    placeholder={`رقم الصفحة (١ - ${toArabicDigits(TOTAL_PAGES)})`}
-                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border text-sm tabular-nums focus:outline-none"
-                    style={{
-                      backgroundColor: theme.cardElevated,
-                      borderColor: theme.border,
-                      color: theme.text,
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
-                    style={{ backgroundColor: primaryFill, color: primaryInk }}
-                  >
-                    <ArrowUpLeft size={14} strokeWidth={2.2} />
-                    <span>انتقال</span>
-                  </button>
-                </form>
-
-                <div className="overflow-y-auto grid grid-cols-5 gap-1.5 flex-1 pe-0.5" dir="rtl">
-                  {Array.from({ length: TOTAL_PAGES }, (_, idx) => idx + 1).map((p) => {
-                    const active = mode === 'page' && p === pageNumber;
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => {
-                          triggerTouchFeedback();
-                          scrolledToInitialRef.current = true;
-                          setMode('page');
-                          setPageNumber(p);
-                          setSelectedAyah(undefined);
-                          setSelectedSurahForAyah(undefined);
-                          setShowSurahPicker(false);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="min-h-[42px] rounded-xl border text-xs font-bold tabular-nums cursor-pointer transition-colors"
-                        style={{
-                          borderColor: active ? controlAccent : theme.border,
-                          backgroundColor: active ? theme.primaryLight : theme.cardElevated,
-                          color: active ? controlAccent : theme.text,
-                        }}
-                      >
-                        {toArabicDigits(p)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Reciter Modal */}
-      {showReciterModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowReciterModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[400px] rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl border"
-            style={{
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-              color: theme.text,
-            }}
-          >
-            <div className="w-10 h-1.5 rounded-full mx-auto mb-3 sm:hidden opacity-30 bg-current" />
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-extrabold flex items-center gap-2">
-                <Headphones size={18} strokeWidth={2.2} style={{ color: controlAccent }} />
-                <span>{t('selectReciterTitle') || 'اختر القارئ'}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowReciterModal(false)}
-                className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
-                style={{ color: theme.textSecondary }}
-                aria-label="إغلاق"
-              >
-                <X size={18} strokeWidth={2.1} />
-              </button>
-            </div>
-            <div className="space-y-2">
-              {availableReciters.map((rec) => {
-                const active = rec.id === selectedReciter;
-                return (
-                  <button
-                    key={rec.id}
-                    type="button"
-                    onClick={() => {
-                      triggerTouchFeedback();
-                      setReciter(rec.id);
-                      playSurah(
-                        activeAudioSurah,
-                        rec.id,
-                        isCurrentAudio && currentAyah ? currentAyah : 1
-                      );
-                      setShowReciterModal(false);
-                    }}
-                    className="w-full min-h-[48px] flex items-center justify-between px-4 py-3 rounded-xl border transition-colors cursor-pointer"
-                    style={{
-                      borderColor: active ? controlAccent : theme.border,
-                      backgroundColor: active ? theme.primaryLight : theme.cardElevated,
-                      fontWeight: active ? 700 : 500,
-                    }}
-                  >
-                    <span className="text-sm">{rec.name}</span>
-                    {active && (
                       <span
-                        className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: primaryFill, color: primaryInk }}
+                        className="text-[11px] shrink-0 tabular-nums"
+                        style={{ color: theme.textSecondary }}
                       >
-                        <Check size={14} strokeWidth={2.8} />
+                        {toArabicDigits(s.numberOfAyahs)} آية
                       </span>
-                    )}
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+
+                {normJumpSearch.length >= 3 &&
+                  (verseJumpHits.length > 0 || isSearchingJumpVerses) && (
+                    <div className="pt-2 space-y-1.5">
+                      <p
+                        className="text-xs font-extrabold px-1 flex items-center gap-1.5"
+                        style={{ color: controlAccent }}
+                      >
+                        <BookOpenText size={13} strokeWidth={2.2} />
+                        <span>نتائج في الآيات</span>
+                        {isSearchingJumpVerses && <Loader2 size={12} className="animate-spin" />}
+                      </p>
+                      {verseJumpHits.map((hit) => (
+                        <button
+                          key={`${hit.surahNumber}-${hit.numberInSurah}`}
+                          type="button"
+                          onClick={() => {
+                            triggerTouchFeedback();
+                            scrolledToInitialRef.current = false;
+                            setMode('surah');
+                            setSurahNumber(hit.surahNumber);
+                            setSelectedAyah(hit.numberInSurah);
+                            setSelectedSurahForAyah(hit.surahNumber);
+                            setShowSurahPicker(false);
+                          }}
+                          className="w-full rounded-xl p-2.5 border text-start transition-colors cursor-pointer"
+                          style={{
+                            borderColor: theme.border,
+                            backgroundColor: theme.cardElevated,
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span
+                              className="text-[11px] font-extrabold tabular-nums"
+                              style={{ color: controlAccent }}
+                            >
+                              سورة {hit.surahName} · آية {toArabicDigits(hit.numberInSurah)}
+                            </span>
+                            <ArrowUpLeft size={12} strokeWidth={2.2} style={{ color: controlAccent }} />
+                          </div>
+                          <p
+                            className="font-quran text-sm leading-relaxed line-clamp-2"
+                            style={{ color: theme.text }}
+                          >
+                            {hit.arabicText}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const parsed = parseArabicOrLatinNumber(pageJumpInput);
+                  if (parsed === null || parsed < 1) return;
+                  triggerTouchFeedback();
+                  scrolledToInitialRef.current = true;
+                  setMode('page');
+                  setPageNumber(clampPageNumber(parsed));
+                  setSelectedAyah(undefined);
+                  setSelectedSurahForAyah(undefined);
+                  setShowSurahPicker(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={pageJumpInput}
+                  onChange={(e) => setPageJumpInput(e.target.value)}
+                  placeholder={`رقم الصفحة (١ - ${toArabicDigits(TOTAL_PAGES)})`}
+                  className="flex-1 min-h-[36px] px-3 py-1.5 rounded-xl border text-xs tabular-nums focus:outline-none"
+                  style={{
+                    backgroundColor: theme.cardElevated,
+                    borderColor: theme.border,
+                    color: theme.text,
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                  style={{ backgroundColor: primaryFill, color: primaryInk }}
+                >
+                  <ArrowUpLeft size={13} strokeWidth={2.2} />
+                  <span>انتقال</span>
+                </button>
+              </form>
+
+              <div className="overflow-y-auto grid grid-cols-5 gap-1.5 flex-1 pe-0.5" dir="rtl">
+                {Array.from({ length: TOTAL_PAGES }, (_, idx) => idx + 1).map((p) => {
+                  const active = mode === 'page' && p === pageNumber;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => {
+                        triggerTouchFeedback();
+                        scrolledToInitialRef.current = true;
+                        setMode('page');
+                        setPageNumber(p);
+                        setSelectedAyah(undefined);
+                        setSelectedSurahForAyah(undefined);
+                        setShowSurahPicker(false);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="min-h-[36px] rounded-xl border text-[11px] font-bold tabular-nums cursor-pointer transition-colors"
+                      style={{
+                        borderColor: active ? controlAccent : theme.border,
+                        backgroundColor: active ? theme.primaryLight : theme.cardElevated,
+                        color: active ? controlAccent : theme.text,
+                      }}
+                    >
+                      {toArabicDigits(p)}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          )}
+        </div>
+      </div>
+    )}
+
+    {/* Reciter Modal */}
+    {showReciterModal && (
+      <div
+        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        onClick={() => setShowReciterModal(false)}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-[310px] rounded-t-[20px] sm:rounded-[20px] p-3 shadow-2xl border"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            color: theme.text,
+          }}
+        >
+          <div className="w-9 h-1 rounded-full mx-auto mb-2.5 sm:hidden opacity-30 bg-current" />
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-base font-extrabold flex items-center gap-2">
+              <Headphones size={16} strokeWidth={2.2} style={{ color: controlAccent }} />
+              <span>{t('selectReciterTitle') || 'اختر القارئ'}</span>
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowReciterModal(false)}
+              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer"
+              style={{ color: theme.textSecondary }}
+              aria-label="إغلاق"
+            >
+              <X size={16} strokeWidth={2.1} />
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {availableReciters.map((rec) => {
+              const active = rec.id === selectedReciter;
+              return (
+                <button
+                  key={rec.id}
+                  type="button"
+                  onClick={() => {
+                    triggerTouchFeedback();
+                    setReciter(rec.id);
+                    playSurah(
+                      activeAudioSurah,
+                      rec.id,
+                      isCurrentAudio && currentAyah ? currentAyah : 1
+                    );
+                    setShowReciterModal(false);
+                  }}
+                  className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl border transition-colors cursor-pointer"
+                  style={{
+                    borderColor: active ? controlAccent : theme.border,
+                    backgroundColor: active ? theme.primaryLight : theme.cardElevated,
+                    fontWeight: active ? 700 : 500,
+                  }}
+                >
+                  <span className="text-xs">{rec.name}</span>
+                  {active && (
+                    <span
+                      className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: primaryFill, color: primaryInk }}
+                    >
+                      <Check size={12} strokeWidth={2.8} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
+      </div>
+    )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -15,10 +15,16 @@ import {
 import {
   auth,
   db,
-  googleProvider,
+  ensureFirestoreReachable,
+  getGoogleAuthErrorMessage,
   handleFirestoreError,
+  isFirestoreNetworkPaused,
+  isGooglePopupDismissed,
+  markFirestoreReachable,
   OperationType,
+  pauseFirestoreNetwork,
   reportFirestoreError,
+  signInWithGooglePopup,
 } from '@/lib/firebase';
 import type { DailyStats } from '@/hooks/useTasbihStore';
 
@@ -89,9 +95,22 @@ export function useFirestoreDailyStats({
       limit(90)
     );
 
+    let serverConfirmed = false;
+    const serverWatchdog = window.setTimeout(() => {
+      if (!serverConfirmed) {
+        pauseFirestoreNetwork();
+        setIsLoading(false);
+      }
+    }, 5_500);
+
     const unsub = onSnapshot(
       statsQuery,
       (snapshot) => {
+        if (!snapshot.metadata.fromCache) {
+          serverConfirmed = true;
+          window.clearTimeout(serverWatchdog);
+          markFirestoreReachable();
+        }
         const nextList: DailyStats[] = [];
         const nextMap = new Map<string, DailyStats>();
         snapshot.forEach((docSnap) => {
@@ -119,13 +138,17 @@ export function useFirestoreDailyStats({
         setErrorMessage(null);
       },
       (err) => {
+        window.clearTimeout(serverWatchdog);
         setIsLoading(false);
         setErrorMessage('تعذر تحميل بيانات الأيام من Firestore');
         reportFirestoreError(err, OperationType.LIST, COLLECTION_PATH);
       }
     );
 
-    return () => unsub();
+    return () => {
+      window.clearTimeout(serverWatchdog);
+      unsub();
+    };
   }, [authReady, user]);
 
   const syncStatsToFirestore = useCallback(async (statsToSync?: DailyStats[]) => {
@@ -140,6 +163,10 @@ export function useFirestoreDailyStats({
     setIsSyncing(true);
     setErrorMessage(null);
     try {
+      const reachable = await ensureFirestoreReachable();
+      if (!reachable) {
+        throw new Error('Firestore backend is currently offline');
+      }
       for (const item of source) {
         const safeCount = clampInt(item.count, DAILY_STAT_LIMITS.COUNT_MAX);
         const safeCompleted = clampInt(item.dhikrCompleted, DAILY_STAT_LIMITS.COMPLETED_MAX);
@@ -193,6 +220,7 @@ export function useFirestoreDailyStats({
   // Automatically sync local daily stats into Firestore once initial snapshot is loaded
   useEffect(() => {
     if (!autoSync || !authReady || !user || !user.emailVerified || !hasSnapshotLoaded) return;
+    if (isFirestoreNetworkPaused()) return;
 
     const needsSync = localStats.some((item) => {
       if (!isValidStatDate(item.date)) return false;
@@ -206,6 +234,7 @@ export function useFirestoreDailyStats({
     if (!needsSync) return;
 
     const timer = window.setTimeout(() => {
+      if (isFirestoreNetworkPaused()) return;
       void syncStatsToFirestore(localStats).catch(() => {
         // Error details already recorded via handleFirestoreError
       });
@@ -223,6 +252,10 @@ export function useFirestoreDailyStats({
 
     setIsSyncing(true);
     try {
+      const reachable = await ensureFirestoreReachable();
+      if (!reachable) {
+        throw new Error('Firestore backend is currently offline');
+      }
       for (const date of datesToDelete) {
         const docId = `${currentUser.uid}_${date}`;
         const docPath = `${COLLECTION_PATH}/${docId}`;
@@ -237,17 +270,17 @@ export function useFirestoreDailyStats({
     }
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     setIsSigningIn(true);
     setErrorMessage(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithGooglePopup();
+      return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
-        return;
+      if (isGooglePopupDismissed(err)) {
+        return false;
       }
-      setErrorMessage('تعذر تسجيل الدخول عبر Google');
+      setErrorMessage(getGoogleAuthErrorMessage(err, true));
       throw err;
     } finally {
       setIsSigningIn(false);

@@ -182,7 +182,7 @@ export function MuezzinLibrarySection({
 
   return (
     <section
-      className="rounded-2xl p-4 sm:p-5 border surface-card space-y-4"
+      className="rounded-2xl p-3 sm:p-4 border surface-card space-y-3"
       style={{
         backgroundColor: theme.card,
         borderColor: theme.border,
@@ -192,13 +192,13 @@ export function MuezzinLibrarySection({
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h3
-            className="text-sm sm:text-base font-extrabold flex items-center gap-2"
+            className="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"
             style={{ color: theme.text }}
           >
-            <Headphones size={17} color={theme.accent} />
+            <Headphones size={15} color={theme.accent} />
             <span>{isArabic ? 'مكتبة أصوات المؤذنين' : 'Muezzin Audio Library'}</span>
           </h3>
-          <p className="text-[11px] truncate mt-0.5" style={{ color: theme.textSecondary }}>
+          <p className="text-[10.5px] truncate mt-0.5" style={{ color: theme.textSecondary }}>
             {isArabic
               ? `المؤذن الافتراضي: ${defaultMuezzin.nameAr} · ${filteredMuezzins.length} تسجيل`
               : `Default: ${defaultMuezzin.nameEn} · ${filteredMuezzins.length} tracks`}
@@ -212,7 +212,7 @@ export function MuezzinLibrarySection({
               ? stopAdhan()
               : toggleMuezzinPlayback(settings.muezzinId))
           }
-          className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[34px] px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           style={{
             backgroundColor: theme.accent,
             color: primaryInk,
@@ -220,12 +220,12 @@ export function MuezzinLibrarySection({
         >
           {isAdhanPlaying || isAdhanPaused ? (
             <>
-              <Square size={12} fill="currentColor" />
+              <Square size={11} fill="currentColor" />
               <span>{isArabic ? 'إيقاف' : 'Stop'}</span>
             </>
           ) : (
             <>
-              <Play size={12} fill="currentColor" />
+              <Play size={11} fill="currentColor" />
               <span>{isArabic ? 'سماع الأذان' : 'Listen'}</span>
             </>
           )}
@@ -235,16 +235,16 @@ export function MuezzinLibrarySection({
       {/* Embedded Live Audio Deck when any track is playing/paused */}
       {isAnyTrackLoaded && activePlayingMuezzin && (
         <div
-          className="p-3.5 rounded-xl border space-y-2.5"
+          className="p-2.5 rounded-xl border space-y-2"
           style={{
             backgroundColor: theme.primaryLight,
             borderColor: theme.accent,
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: theme.card,
                   border: `1px solid ${theme.border}`,
@@ -253,7 +253,7 @@ export function MuezzinLibrarySection({
                 <AudioEqualizerBars color={theme.accent} active={isAdhanPlaying} />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold" style={{ color: theme.accent }}>
+                <p className="text-[10.5px] font-bold" style={{ color: theme.accent }}>
                   {isAdhanLoading
                     ? isArabic
                       ? 'جاري تحميل الصوت...'
@@ -280,7 +280,7 @@ export function MuezzinLibrarySection({
               <button
                 type="button"
                 onClick={() => void toggleMuezzinPlayback(activePlayingMuezzin.id)}
-                className="w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
                 style={{
                   backgroundColor: theme.accent,
                   color: primaryInk,
@@ -290,17 +290,17 @@ export function MuezzinLibrarySection({
                 }
               >
                 {isAdhanLoading ? (
-                  <Loader2 size={15} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" />
                 ) : isAdhanPlaying ? (
-                  <Pause size={15} fill="currentColor" />
+                  <Pause size={14} fill="currentColor" />
                 ) : (
-                  <Play size={15} fill="currentColor" className="ms-0.5" />
+                  <Play size={14} fill="currentColor" className="ms-0.5" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={stopAdhan}
-                className="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer"
                 style={{
                   borderColor: theme.border,
                   backgroundColor: theme.cardElevated,
@@ -308,7 +308,7 @@ export function MuezzinLibrarySection({
                 }}
                 aria-label={isArabic ? 'إيقاف كامل' : 'Stop'}
               >
-                <Square size={13} fill="currentColor" />
+                <Square size={12} fill="currentColor" />
               </button>
             </div>
           </div>
@@ -332,7 +332,7 @@ export function MuezzinLibrarySection({
             />
             <div
               dir="ltr"
-              className="flex items-center justify-between text-[10.5px] font-bold tabular-nums"
+              className="flex items-center justify-between text-[10px] font-bold tabular-nums"
               style={{ color: theme.textSecondary }}
             >
               <span>{formatAudioClock(adhanCurrentTime)}</span>
@@ -343,10 +343,10 @@ export function MuezzinLibrarySection({
       )}
 
       {/* Search Bar & Library Category Filter */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div className="relative">
           <Search
-            size={15}
+            size={14}
             className="absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
             color={theme.textSecondary}
           />
@@ -359,7 +359,7 @@ export function MuezzinLibrarySection({
                 ? 'ابحث باسم المؤذن أو المسجد أو المقام...'
                 : 'Search muezzin, mosque, or style...'
             }
-            className="w-full min-h-[42px] ps-9 pe-9 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#D4A853]"
+            className="w-full min-h-[36px] ps-8 pe-8 py-1.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#D4A853]"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
@@ -370,11 +370,11 @@ export function MuezzinLibrarySection({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute top-1/2 -translate-y-1/2 end-2 w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer"
+              className="absolute top-1/2 -translate-y-1/2 end-1.5 w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer"
               style={{ color: theme.textSecondary }}
               aria-label={isArabic ? 'مسح البحث' : 'Clear search'}
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           )}
         </div>
@@ -387,7 +387,7 @@ export function MuezzinLibrarySection({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className="shrink-0 min-h-[38px] px-3 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap"
+                className="shrink-0 min-h-[32px] px-2.5 py-1 rounded-xl text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap"
                 style={
                   active
                     ? {
@@ -411,14 +411,14 @@ export function MuezzinLibrarySection({
 
       {/* Scrollable Muezzin Tracks List */}
       <div
-        className="max-h-[340px] overflow-y-auto divide-y rounded-xl border pe-0.5"
+        className="max-h-[270px] overflow-y-auto divide-y rounded-xl border pe-0.5"
         style={{
           borderColor: theme.border,
           backgroundColor: theme.cardElevated,
         }}
       >
         {filteredMuezzins.length === 0 ? (
-          <div className="py-6 text-center text-xs" style={{ color: theme.textSecondary }}>
+          <div className="py-5 text-center text-xs" style={{ color: theme.textSecondary }}>
             {isArabic ? 'لا توجد نتائج مطابقة في المكتبة' : 'No matching muezzins found'}
           </div>
         ) : (
@@ -434,7 +434,7 @@ export function MuezzinLibrarySection({
             return (
               <div
                 key={m.id}
-                className="p-2.5 transition-colors flex items-center justify-between gap-2.5"
+                className="p-2 transition-colors flex items-center justify-between gap-2"
                 style={{
                   borderColor: theme.border,
                   backgroundColor:
@@ -442,11 +442,11 @@ export function MuezzinLibrarySection({
                 }}
               >
                 {/* Audition Play / Pause button + Track Info */}
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => void toggleMuezzinPlayback(m.id)}
-                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
+                    className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
                     style={{
                       backgroundColor: isTrackActive ? theme.accent : theme.card,
                       color: isTrackActive ? primaryInk : theme.accent,
@@ -463,11 +463,11 @@ export function MuezzinLibrarySection({
                     }
                   >
                     {isTrackLoading ? (
-                      <Loader2 size={16} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" />
                     ) : isTrackPlaying ? (
-                      <Pause size={16} fill="currentColor" />
+                      <Pause size={14} fill="currentColor" />
                     ) : (
-                      <Play size={16} fill="currentColor" className="ms-0.5" />
+                      <Play size={14} fill="currentColor" className="ms-0.5" />
                     )}
                   </button>
 
@@ -480,23 +480,23 @@ export function MuezzinLibrarySection({
                         {isArabic ? m.nameAr : m.nameEn}
                       </p>
                       {m.isFajrSpecial && (
-                        <span className="text-[10px] font-bold" style={{ color: theme.accent }}>
+                        <span className="text-[9.5px] font-bold" style={{ color: theme.accent }}>
                           · {isArabic ? 'فجر' : 'Fajr'}
                         </span>
                       )}
                     </div>
-                    <p className="text-[10.5px] truncate" style={{ color: theme.textSecondary }}>
+                    <p className="text-[10px] truncate" style={{ color: theme.textSecondary }}>
                       {isArabic ? `${m.originAr} · ${m.maqamAr}` : `${m.originEn} · ${m.maqamEn}`}
                     </p>
                   </div>
                 </div>
 
                 {/* Favorite + Set Default / Fajr */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => toggleFavoriteMuezzin(m.id)}
-                    className="w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors"
+                    className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition-colors"
                     style={{
                       color: isFav ? '#EF4444' : theme.textSecondary,
                       backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(27,67,50,0.04)',
@@ -512,14 +512,14 @@ export function MuezzinLibrarySection({
                           : 'Add favorite'
                     }
                   >
-                    <Heart size={15} fill={isFav ? 'currentColor' : 'none'} />
+                    <Heart size={14} fill={isFav ? 'currentColor' : 'none'} />
                   </button>
 
                   {settings.useSeparateFajrAdhan && (
                     <button
                       type="button"
                       onClick={() => handleSelectFajr(m.id)}
-                      className="min-h-[38px] px-2.5 py-1 rounded-xl border text-[10.5px] font-bold cursor-pointer transition-colors whitespace-nowrap"
+                      className="min-h-[32px] px-2 py-1 rounded-xl border text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap"
                       style={
                         isFajrAssigned
                           ? {
@@ -542,7 +542,7 @@ export function MuezzinLibrarySection({
                   <button
                     type="button"
                     onClick={() => handleSelectDefault(m.id)}
-                    className="min-h-[38px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                    className="min-h-[32px] px-2 py-1 rounded-xl border text-[10.5px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                     style={
                       isDefault
                         ? {
@@ -557,7 +557,7 @@ export function MuezzinLibrarySection({
                           }
                     }
                   >
-                    {isDefault && <Check size={12} />}
+                    {isDefault && <Check size={11} />}
                     <span>
                       {isDefault ? (isArabic ? 'مفعّل' : 'Active') : isArabic ? 'اختيار' : 'Select'}
                     </span>
@@ -571,22 +571,22 @@ export function MuezzinLibrarySection({
 
       {/* Unified Hairline-Divided Alert & Fajr Switches */}
       <div
-        className="divide-y rounded-xl px-3.5"
+        className="divide-y rounded-xl px-3"
         style={{
           backgroundColor: theme.cardElevated,
           borderColor: theme.border,
         }}
       >
-        <div className="py-3 flex items-center justify-between gap-3">
+        <div className="py-2.5 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <p
               className="text-xs font-extrabold flex items-center gap-1.5"
               style={{ color: theme.text }}
             >
-              <Sparkles size={13} color={theme.accent} />
+              <Sparkles size={12} color={theme.accent} />
               <span>{isArabic ? 'تخصيص صوت مستقل لأذان الفجر' : 'Separate Fajr Adhan Voice'}</span>
             </p>
-            <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+            <p className="text-[10.5px] truncate" style={{ color: theme.textSecondary }}>
               {settings.useSeparateFajrAdhan
                 ? isArabic
                   ? `للفجر: ${fajrMuezzin.nameAr}`
@@ -603,7 +603,7 @@ export function MuezzinLibrarySection({
             onClick={() =>
               updateSettings({ useSeparateFajrAdhan: !settings.useSeparateFajrAdhan })
             }
-            className="min-h-[36px] px-3.5 py-1 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 transition-colors"
+            className="min-h-[30px] px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
             style={{
               backgroundColor: settings.useSeparateFajrAdhan
                 ? theme.accent
@@ -623,13 +623,13 @@ export function MuezzinLibrarySection({
           </button>
         </div>
 
-        <div className="py-3 flex items-center justify-between gap-3" style={{ borderColor: theme.border }}>
+        <div className="py-2.5 flex items-center justify-between gap-2.5" style={{ borderColor: theme.border }}>
           <div className="min-w-0">
             <p className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: theme.text }}>
-              <BellRing size={13} color={theme.accent} />
+              <BellRing size={12} color={theme.accent} />
               <span className="truncate">{isArabic ? 'تنبيهات الأذان' : 'Adhan Alerts'}</span>
             </p>
-            <p className="text-[10.5px] truncate" style={{ color: theme.textSecondary }}>
+            <p className="text-[10px] truncate" style={{ color: theme.textSecondary }}>
               {notifPermission === 'granted'
                 ? isArabic
                   ? 'إشعارات المتصفح مفعّلة'
@@ -644,7 +644,7 @@ export function MuezzinLibrarySection({
             role="switch"
             aria-checked={settings.notificationsEnabled}
             onClick={() => void handleEnableNotifications()}
-            className="min-h-[36px] px-3.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
+            className="min-h-[30px] px-3 py-1 rounded-xl text-[10.5px] font-extrabold cursor-pointer shrink-0 transition-colors"
             style={{
               backgroundColor: settings.notificationsEnabled
                 ? theme.accent
@@ -658,13 +658,13 @@ export function MuezzinLibrarySection({
           </button>
         </div>
 
-        <div className="py-3 flex items-center justify-between gap-3" style={{ borderColor: theme.border }}>
+        <div className="py-2.5 flex items-center justify-between gap-2.5" style={{ borderColor: theme.border }}>
           <div className="min-w-0">
             <p className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: theme.text }}>
-              <Volume2 size={13} color={theme.accent} />
+              <Volume2 size={12} color={theme.accent} />
               <span className="truncate">{isArabic ? 'التشغيل التلقائي' : 'Auto-Play'}</span>
             </p>
-            <p className="text-[10.5px] truncate" style={{ color: theme.textSecondary }}>
+            <p className="text-[10px] truncate" style={{ color: theme.textSecondary }}>
               {isArabic ? 'يرفع تلقائياً عند الأذان' : 'Plays on prayer arrival'}
             </p>
           </div>
@@ -673,7 +673,7 @@ export function MuezzinLibrarySection({
             role="switch"
             aria-checked={settings.autoPlayAdhan}
             onClick={() => updateSettings({ autoPlayAdhan: !settings.autoPlayAdhan })}
-            className="min-h-[36px] px-3.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
+            className="min-h-[30px] px-3 py-1 rounded-xl text-[10.5px] font-extrabold cursor-pointer shrink-0 transition-colors"
             style={{
               backgroundColor: settings.autoPlayAdhan
                 ? theme.accent
@@ -693,14 +693,14 @@ export function MuezzinLibrarySection({
         <button
           type="button"
           onClick={() => void testAdhanAlert()}
-          className="min-h-[38px] px-3 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors"
+          className="min-h-[32px] px-2.5 py-1 rounded-xl border text-[10.5px] font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors"
           style={{
             borderColor: theme.border,
             backgroundColor: theme.cardElevated,
             color: theme.text,
           }}
         >
-          <BellRing size={13} color={theme.accent} />
+          <BellRing size={12} color={theme.accent} />
           <span>{isArabic ? 'تجربة تنبيه وصوت الأذان' : 'Test Adhan Alert & Sound'}</span>
         </button>
 
@@ -708,7 +708,7 @@ export function MuezzinLibrarySection({
           <button
             type="button"
             onClick={() => void handleRequestBrowserPermission()}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer"
+            className="min-h-[32px] px-2.5 py-1 rounded-xl text-[10.5px] font-bold cursor-pointer"
             style={{
               backgroundColor: theme.primaryLight,
               color: theme.accent,
@@ -721,14 +721,14 @@ export function MuezzinLibrarySection({
 
       {/* Adhan Volume Slider with Quick Mute */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-[11px] font-bold">
+        <div className="flex items-center justify-between text-[10.5px] font-bold">
           <button
             type="button"
             onClick={() => updateSettings({ volume: settings.volume <= 0.05 ? 0.85 : 0 })}
             className="flex items-center gap-1.5 cursor-pointer"
             style={{ color: theme.textSecondary }}
           >
-            {settings.volume <= 0.05 ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            {settings.volume <= 0.05 ? <VolumeX size={12} /> : <Volume2 size={12} />}
             <span>{isArabic ? 'مستوى صوت المؤذن' : 'Muezzin Volume'}</span>
           </button>
           <span dir="ltr" className="tabular-nums" style={{ color: theme.accent }}>

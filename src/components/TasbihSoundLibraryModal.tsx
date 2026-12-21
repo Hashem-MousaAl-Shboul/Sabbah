@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BellRing,
   Check,
   Droplets,
   Gem,
@@ -8,6 +9,7 @@ import {
   Radio,
   Sparkles,
   Trees,
+  Volume1,
   Volume2,
   VolumeX,
   Waves,
@@ -61,7 +63,12 @@ export function TasbihSoundLibraryModal({
   onToggleSound,
 }: TasbihSoundLibraryModalProps) {
   const theme = useTheme();
-  const [previewingId, setPreviewingId] = useState<TasbihSoundId | 'completion' | null>(null);
+  const [previewingId, setPreviewingId] = useState<
+    TasbihSoundId | 'milestone' | 'completion' | null
+  >(null);
+  const [volumePct, setVolumePct] = useState<number>(() =>
+    Math.round(soundService.getVolume() * 100)
+  );
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -76,14 +83,14 @@ export function TasbihSoundLibraryModal({
 
   const isGolden = theme.isGolden;
 
-  const flashPreview = (id: TasbihSoundId | 'completion') => {
+  const flashPreview = (id: TasbihSoundId | 'milestone' | 'completion') => {
     setPreviewingId(id);
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
     }
     timerRef.current = window.setTimeout(() => {
       setPreviewingId(null);
-    }, 320);
+    }, 340);
   };
 
   const handlePreviewTap = (
@@ -108,11 +115,20 @@ export function TasbihSoundLibraryModal({
     onSelectSound(id);
   };
 
+  const handlePreviewMilestone = () => {
+    soundService.setTapSound(selectedSoundId);
+    soundService.playMilestoneSync();
+    if (vibrationEnabled) {
+      hapticService.trigger('milestone');
+    }
+    flashPreview('milestone');
+  };
+
   const handlePreviewCompletion = () => {
     soundService.setTapSound(selectedSoundId);
     soundService.playCompletionSync();
     if (vibrationEnabled) {
-      hapticService.trigger('milestone');
+      hapticService.trigger('complete');
     }
     flashPreview('completion');
   };
@@ -127,7 +143,7 @@ export function TasbihSoundLibraryModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] max-h-[88vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] shadow-2xl border overflow-hidden"
+        className="w-full max-w-[340px] max-h-[82vh] flex flex-col rounded-t-[20px] sm:rounded-[20px] shadow-2xl border overflow-hidden"
         style={{
           backgroundColor: theme.card,
           color: theme.text,
@@ -136,12 +152,12 @@ export function TasbihSoundLibraryModal({
       >
         {/* Modal Header */}
         <div
-          className="px-5 pt-5 pb-3.5 border-b flex items-start justify-between gap-3"
+          className="px-4 pt-3.5 pb-2.5 border-b flex items-start justify-between gap-2.5"
           style={{ borderColor: theme.border }}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: isGolden
                   ? 'rgba(245, 196, 81, 0.16)'
@@ -149,14 +165,14 @@ export function TasbihSoundLibraryModal({
                 color: theme.accent,
               }}
             >
-              <ListMusic size={20} />
+              <ListMusic size={17} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-extrabold leading-tight truncate">
+              <h3 className="text-sm font-extrabold leading-tight truncate">
                 {isArabic ? 'مكتبة أصوات التسبيح' : 'Tasbih Sound Library'}
               </h3>
               <p
-                className="text-xs mt-0.5 leading-snug"
+                className="text-[11px] mt-0.5 leading-snug"
                 style={{ color: theme.textSecondary }}
               >
                 {isArabic
@@ -169,67 +185,96 @@ export function TasbihSoundLibraryModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
             aria-label={isArabic ? 'إغلاق' : 'Close'}
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Master Sound Status Strip */}
+        {/* Master Sound Status & Volume Strip */}
         <div
-          className="px-5 py-2.5 border-b flex items-center justify-between gap-3"
+          className="px-4 py-2.5 border-b flex flex-col gap-2"
           style={{
             borderColor: theme.border,
             backgroundColor: theme.cardElevated,
           }}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            {soundEnabled ? (
-              <Volume2 size={16} style={{ color: theme.accent }} />
-            ) : (
-              <VolumeX size={16} style={{ color: theme.textSecondary }} />
-            )}
-            <span className="text-xs font-bold truncate">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              {soundEnabled ? (
+                <Volume2 size={15} style={{ color: theme.accent }} />
+              ) : (
+                <VolumeX size={15} style={{ color: theme.textSecondary }} />
+              )}
+              <span className="text-[11px] font-bold truncate">
+                {soundEnabled
+                  ? isArabic
+                    ? 'صوت النقرة مفعّل أثناء التسبيح'
+                    : 'Tap sound is active while counting'
+                  : isArabic
+                    ? 'صوت التسبيح مكتوم حالياً'
+                    : 'Tap sound is currently muted'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className="min-h-[30px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition-colors cursor-pointer shrink-0"
+              style={
+                soundEnabled
+                  ? {
+                      backgroundColor: theme.accent,
+                      borderColor: theme.accent,
+                      color: isGolden ? '#0B0A07' : '#171C29',
+                    }
+                  : {
+                      borderColor: theme.border,
+                      color: theme.text,
+                    }
+              }
+            >
               {soundEnabled
                 ? isArabic
-                  ? 'صوت النقرة مفعّل أثناء التسبيح'
-                  : 'Tap sound is active while counting'
+                  ? 'مفعّل'
+                  : 'On'
                 : isArabic
-                  ? 'صوت التسبيح مكتوم حالياً'
-                  : 'Tap sound is currently muted'}
-            </span>
+                  ? 'تشغيل'
+                  : 'Enable'}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer shrink-0"
-            style={
-              soundEnabled
-                ? {
-                    backgroundColor: theme.accent,
-                    borderColor: theme.accent,
-                    color: isGolden ? '#0B0A07' : '#171C29',
-                  }
-                : {
-                    borderColor: theme.border,
-                    color: theme.text,
-                  }
-            }
-          >
-            {soundEnabled
-              ? isArabic
-                ? 'مفعّل'
-                : 'On'
-              : isArabic
-                ? 'تشغيل'
-                : 'Enable'}
-          </button>
+          <div className="flex items-center gap-2">
+            <Volume1 size={13} style={{ color: theme.textSecondary }} />
+            <input
+              type="range"
+              min={15}
+              max={100}
+              step={5}
+              value={volumePct}
+              onChange={(e) => {
+                const nextPct = Number(e.target.value);
+                setVolumePct(nextPct);
+                soundService.setVolume(nextPct / 100);
+              }}
+              onPointerUp={() => {
+                soundService.previewSound(selectedSoundId);
+              }}
+              aria-label={isArabic ? 'مستوى صوت نقرة التسبيح' : 'Tasbih tap sound volume'}
+              className="flex-1 h-1.5 rounded-full cursor-pointer accent-[#D4A853]"
+            />
+            <span
+              className="text-[10.5px] font-extrabold tabular-nums w-8 text-end"
+              style={{ color: theme.accent }}
+            >
+              {volumePct}%
+            </span>
+          </div>
         </div>
 
         {/* Preset List */}
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-2.5">
+        <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2">
           {TASBIH_SOUND_LIBRARY.map((preset) => {
             const isSelected = selectedSoundId === preset.id;
             const isPreviewing = previewingId === preset.id;
@@ -247,7 +292,7 @@ export function TasbihSoundLibraryModal({
                   }
                 }}
                 aria-pressed={isSelected}
-                className="w-full rounded-2xl border p-3 flex items-center gap-3 transition-all duration-150 cursor-pointer text-start"
+                className="w-full rounded-2xl border p-2.5 flex items-center gap-2.5 transition-all duration-150 cursor-pointer text-start"
                 style={{
                   backgroundColor: isSelected
                     ? isGolden
@@ -259,7 +304,7 @@ export function TasbihSoundLibraryModal({
               >
                 {/* Icon */}
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150"
                   style={{
                     backgroundColor: isSelected
                       ? theme.accent
@@ -277,24 +322,22 @@ export function TasbihSoundLibraryModal({
 
                 {/* Title & Description */}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold truncate">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-xs font-extrabold truncate">
                       {isArabic ? preset.nameAr : preset.nameEn}
                     </span>
+                    <span aria-hidden="true" style={{ color: theme.textSecondary }}>
+                      ·
+                    </span>
                     <span
-                      className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
-                      style={{
-                        backgroundColor: isSelected
-                          ? 'rgba(212, 168, 83, 0.24)'
-                          : 'rgba(148, 163, 184, 0.15)',
-                        color: isSelected ? theme.accent : theme.textSecondary,
-                      }}
+                      className="text-[10.5px] font-bold shrink-0"
+                      style={{ color: isSelected ? theme.accent : theme.textSecondary }}
                     >
                       {isArabic ? preset.badgeAr : preset.badgeEn}
                     </span>
                   </div>
                   <p
-                    className="text-[11px] mt-0.5 leading-snug line-clamp-2"
+                    className="text-[10.5px] mt-0.5 leading-snug line-clamp-2"
                     style={{ color: theme.textSecondary }}
                   >
                     {isArabic ? preset.descriptionAr : preset.descriptionEn}
@@ -306,7 +349,7 @@ export function TasbihSoundLibraryModal({
                   <button
                     type="button"
                     onClick={(e) => handlePreviewTap(e, preset.id)}
-                    className="w-9 h-9 rounded-xl border flex items-center justify-center transition-transform duration-150 active:scale-90 cursor-pointer"
+                    className="w-8 h-8 rounded-xl border flex items-center justify-center transition-transform duration-150 active:scale-90 cursor-pointer"
                     style={{
                       borderColor: isPreviewing ? theme.accent : theme.border,
                       backgroundColor: isPreviewing
@@ -321,19 +364,19 @@ export function TasbihSoundLibraryModal({
                     }
                     title={isArabic ? 'استماع للمعاينة' : 'Preview sound'}
                   >
-                    {isPreviewing ? <Volume2 size={15} /> : <Play size={14} />}
+                    {isPreviewing ? <Volume2 size={14} /> : <Play size={13} />}
                   </button>
 
                   {isSelected && (
                     <div
-                      className="w-7 h-7 rounded-full flex items-center justify-center"
+                      className="w-6 h-6 rounded-full flex items-center justify-center"
                       style={{
                         backgroundColor: theme.accent,
                         color: isGolden ? '#0B0A07' : '#171C29',
                       }}
                       aria-hidden="true"
                     >
-                      <Check size={14} strokeWidth={3} />
+                      <Check size={12} strokeWidth={3} />
                     </div>
                   )}
                 </div>
@@ -344,13 +387,29 @@ export function TasbihSoundLibraryModal({
 
         {/* Footer Actions */}
         <div
-          className="px-4 py-3.5 border-t flex items-center gap-2.5"
+          className="px-3.5 py-2.5 border-t flex items-center gap-2"
           style={{ borderColor: theme.border }}
         >
           <button
             type="button"
+            onClick={handlePreviewMilestone}
+            className="min-h-[36px] px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            style={{
+              borderColor:
+                previewingId === 'milestone' ? theme.accent : theme.border,
+              color:
+                previewingId === 'milestone' ? theme.accent : theme.text,
+            }}
+            title={isArabic ? 'تجربة نغمة كل ٣٣ تسبيحة' : 'Preview 33-count chime'}
+          >
+            <BellRing size={13} style={{ color: theme.accent }} />
+            <span>{isArabic ? 'نغمة ٣٣' : '33 Chime'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handlePreviewCompletion}
-            className="px-3.5 py-2.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[36px] px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             style={{
               borderColor:
                 previewingId === 'completion' ? theme.accent : theme.border,
@@ -358,16 +417,16 @@ export function TasbihSoundLibraryModal({
                 previewingId === 'completion' ? theme.accent : theme.text,
             }}
           >
-            <Sparkles size={14} style={{ color: theme.accent }} />
+            <Sparkles size={13} style={{ color: theme.accent }} />
             <span>
-              {isArabic ? 'تجربة نغمة الإتمام' : 'Test Completion Chime'}
+              {isArabic ? 'الإتمام' : 'Goal'}
             </span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl text-sm font-extrabold hover:opacity-90 transition-opacity cursor-pointer"
+            className="flex-1 min-h-[36px] py-1.5 rounded-xl text-xs font-extrabold hover:opacity-90 transition-opacity cursor-pointer"
             style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
           >
             {isArabic ? 'تم' : 'Done'}

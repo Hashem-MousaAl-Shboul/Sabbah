@@ -85,6 +85,7 @@ class TTSService {
   private isPlaying = false;
   private speechSession = 0;
   private cachedVoices: SpeechSynthesisVoice[] = [];
+  private safetyTimer: number | null = null;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -92,6 +93,13 @@ class TTSService {
       window.speechSynthesis.addEventListener?.('voiceschanged', () => {
         this.refreshVoices();
       });
+    }
+  }
+
+  private clearSafetyTimer() {
+    if (this.safetyTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.safetyTimer);
+      this.safetyTimer = null;
     }
   }
 
@@ -120,6 +128,7 @@ class TTSService {
     if (!options.skipCoordinator) {
       audioCoordinator.claimFocus('tts');
     }
+    this.clearSafetyTimer();
     const token = ++this.speechSession;
     const cleaned = sanitizeArabicSpeechText(text);
     if (!cleaned) {
@@ -131,12 +140,14 @@ class TTSService {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(cleaned);
       utterance.lang = 'ar-SA';
-      utterance.rate = Math.max(0.65, Math.min(1.4, options.rate ?? 0.85));
+      const safeRate = Math.max(0.65, Math.min(1.4, options.rate ?? 0.85));
+      utterance.rate = safeRate;
       utterance.pitch = Math.max(0.6, Math.min(1.3, options.pitch ?? 0.92));
 
       const voices = this.refreshVoices();
       const arabicVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ar'));
-      let chosenVoice = arabicVoices[0];
+      let chosenVoice =
+        arabicVoices.find((v) => v.lang.toLowerCase() === 'ar-sa') ?? arabicVoices[0];
       if (options.preferMaleArabic && arabicVoices.length > 1) {
         const maleVoice = arabicVoices.find((v) =>
           MALE_ARABIC_VOICE_HINTS.some((hint) => v.name.toLowerCase().includes(hint))
@@ -147,24 +158,33 @@ class TTSService {
         utterance.voice = chosenVoice;
       }
 
+      let settled = false;
+      const finish = (cb?: () => void) => {
+        if (settled || token !== this.speechSession) return;
+        settled = true;
+        this.clearSafetyTimer();
+        this.isPlaying = false;
+        cb?.();
+      };
+
       utterance.onstart = () => {
         if (token !== this.speechSession) return;
         this.isPlaying = true;
         options.onStart?.();
       };
-      utterance.onend = () => {
-        if (token !== this.speechSession) return;
-        this.isPlaying = false;
-        options.onEnd?.();
-      };
-      utterance.onerror = () => {
-        if (token !== this.speechSession) return;
-        this.isPlaying = false;
-        options.onError?.();
-      };
+      utterance.onend = () => finish(options.onEnd);
+      utterance.onerror = () => finish(options.onError);
+
       window.speechSynthesis.speak(utterance);
+
+      // Guard against browser speechSynthesis dropping onend silently
+      const estimatedMs = Math.max(7000, Math.min(60000, Math.round((cleaned.length * 105) / safeRate)));
+      this.safetyTimer = window.setTimeout(() => {
+        finish(options.onEnd);
+      }, estimatedMs);
       return true;
     } catch {
+      this.clearSafetyTimer();
       this.isPlaying = false;
       options.onError?.();
       return false;
@@ -173,6 +193,7 @@ class TTSService {
 
   stop(): void {
     this.speechSession += 1;
+    this.clearSafetyTimer();
     this.isPlaying = false;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {

@@ -121,7 +121,7 @@ export function FullSurahDisplay({
 
   return (
     <div
-      className="w-full rounded-[26px] px-4 py-6 sm:p-9 surface-card border space-y-7"
+      className="w-full rounded-[20px] px-3.5 py-4 sm:p-6 surface-card border space-y-5"
       style={{
         backgroundColor: surfaceBg,
         borderColor: borderCol,
@@ -146,24 +146,24 @@ export function FullSurahDisplay({
             {/* Ornamental Surah Banner when starting a Surah, or compact header mid-Surah */}
             {startsAtFirstAyah ? (
               <div
-                className="rounded-2xl border-y px-4 py-3.5 mb-5 flex items-center justify-between gap-3"
+                className="rounded-xl border-y px-3 py-2.5 mb-3.5 flex items-center justify-between gap-2"
                 style={{
                   backgroundColor: bannerBg,
                   borderColor: dividerCol,
                 }}
               >
-                <IslamicStarEmblem size={30} accent={markerCol} variant="ornament" />
+                <IslamicStarEmblem size={24} accent={markerCol} variant="ornament" />
 
                 <div className="text-center min-w-0 flex-1">
                   <h2
-                    className="font-quran text-2xl sm:text-[26px] font-bold truncate"
+                    className="font-quran text-xl sm:text-[22px] font-bold truncate"
                     style={{ color: theme.isGolden ? markerCol : textCol }}
                   >
                     سورة {segment.surahName}
                   </h2>
                   {surahMeta && (
                     <p
-                      className="text-xs font-medium mt-0.5 tabular-nums"
+                      className="text-[11px] font-medium mt-0.5 tabular-nums"
                       style={{ color: mutedCol }}
                     >
                       {getSurahTypeLabel(surahMeta.revelationType)} ·{' '}
@@ -172,7 +172,7 @@ export function FullSurahDisplay({
                   )}
                 </div>
 
-                <IslamicStarEmblem size={30} accent={markerCol} variant="ornament" />
+                <IslamicStarEmblem size={24} accent={markerCol} variant="ornament" />
               </div>
             ) : (
               <div
@@ -193,11 +193,11 @@ export function FullSurahDisplay({
 
             {showBismillah && (
               <div
-                className="text-center pb-4 mb-5 border-b"
+                className="text-center pb-3 mb-4 border-b"
                 style={{ borderColor: dividerCol }}
               >
                 <p
-                  className="font-quran text-2xl sm:text-[26px] font-bold"
+                  className="font-quran text-xl sm:text-[22px] font-bold"
                   style={{ color: markerCol }}
                 >
                   بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
@@ -310,7 +310,7 @@ export function FullSurahDisplay({
                       key={verseKey}
                       data-ayah={verseKey}
                       onClick={() => onSelectAyah?.(verse.numberInSurah, vSurah)}
-                      className="py-5 first:pt-2 last:pb-2 transition-all duration-300 rounded-xl px-2.5 cursor-pointer"
+                      className="py-3.5 first:pt-1.5 last:pb-1.5 transition-all duration-300 rounded-xl px-2 cursor-pointer"
                       style={{
                         borderColor: isActiveRecited ? markerCol : dividerCol,
                         backgroundColor: isActiveRecited
@@ -323,7 +323,7 @@ export function FullSurahDisplay({
                           : undefined,
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center justify-between gap-2 mb-2">
                         <div className="flex items-center gap-2">
                           <span
                             className="text-xs font-extrabold tabular-nums"
@@ -355,13 +355,13 @@ export function FullSurahDisplay({
                                 e.stopPropagation();
                                 onPlayFromAyah(verse.numberInSurah, vSurah);
                               }}
-                              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+                              className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
                               style={{ color: isActiveRecited ? markerCol : mutedCol }}
                               aria-label="تشغيل من هذه الآية"
                               title="تشغيل من هذه الآية"
                             >
                               <Play
-                                size={16}
+                                size={15}
                                 strokeWidth={2.2}
                                 fill={isActiveRecited ? markerCol : 'none'}
                               />
@@ -375,15 +375,15 @@ export function FullSurahDisplay({
                                 e.stopPropagation();
                                 onCopyVerse(verse);
                               }}
-                              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+                              className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
                               style={{ color: isCopied ? markerCol : mutedCol }}
                               aria-label="نسخ الآية"
                               title="نسخ الآية"
                             >
                               {isCopied ? (
-                                <Check size={17} strokeWidth={2.3} />
+                                <Check size={15} strokeWidth={2.3} />
                               ) : (
-                                <Copy size={17} strokeWidth={2.1} />
+                                <Copy size={15} strokeWidth={2.1} />
                               )}
                             </button>
                           )}
@@ -395,7 +395,7 @@ export function FullSurahDisplay({
                                 e.stopPropagation();
                                 onToggleBookmark(verse);
                               }}
-                              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+                              className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
                               style={{ color: bookmarked ? markerCol : mutedCol }}
                               aria-label={
                                 bookmarked ? 'إزالة العلامة' : 'حفظ علامة مرجعية'
@@ -405,7 +405,7 @@ export function FullSurahDisplay({
                               }
                             >
                               <Bookmark
-                                size={17}
+                                size={15}
                                 strokeWidth={2.1}
                                 fill={bookmarked ? markerCol : 'none'}
                               />

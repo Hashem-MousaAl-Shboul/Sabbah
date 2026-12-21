@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Flame,
   Loader2,
-  LogIn,
   RefreshCw,
   RotateCcw,
   TrendingUp,
@@ -20,13 +19,17 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { GoogleMarkIcon } from '@/components/GoogleMarkIcon';
+import { getGoogleAuthErrorMessage } from '@/lib/firebase';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
+import { RecitationProgressChart } from '@/components/RecitationProgressChart';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useFirestoreDailyStats } from '@/hooks/useFirestoreDailyStats';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
 import { useTheme } from '@/theme/useTheme';
 import { getLocalDateKey } from '@/utils/notificationService';
+import { resetRecitationStats } from '@/utils/recitationStats';
 
 interface StatisticsPageProps {
   onBack: () => void;
@@ -130,6 +133,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
       destructive: true,
       onConfirm: () => {
         resetAllStats();
+        resetRecitationStats();
         if (user) {
           void clearRemoteDailyStats().catch(() => {});
         }
@@ -142,22 +146,31 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
     void syncStatsToFirestore(stats)
       .then(() => {
         showToast(
-          isArabic ? 'تمت مزامنة السجل اليومي مع Firestore' : 'Daily stats synced with Firestore',
+          isArabic ? 'تمت مزامنة السجل اليومي مع حساب Google' : 'Daily stats synced with Google',
           'success'
         );
       })
       .catch(() => {
         showToast(
-          isArabic ? 'تعذر المزامنة مع Firestore حالياً' : 'Unable to sync with Firestore right now',
+          isArabic ? 'تعذر المزامنة السحابية حالياً' : 'Unable to sync right now',
           'error'
         );
       });
   };
 
   const handleSignInClick = () => {
-    void signInWithGoogle().catch(() => {
-      showToast(isArabic ? 'تعذر تسجيل الدخول عبر Google' : 'Google sign-in failed', 'error');
-    });
+    void signInWithGoogle()
+      .then((completed) => {
+        if (completed) {
+          showToast(
+            isArabic ? 'تم ربط حساب Google ومزامنة الإحصائيات بنجاح' : 'Google account connected',
+            'success'
+          );
+        }
+      })
+      .catch((err) => {
+        showToast(getGoogleAuthErrorMessage(err, isArabic), 'error');
+      });
   };
 
   const goalFillColor = theme.isGolden ? '#F5C451' : '#2D8B6F';
@@ -171,7 +184,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
     : 'rgba(27, 67, 50, 0.09)';
 
   return (
-    <div className="flex-1 flex flex-col pb-12">
+    <div className="flex-1 flex flex-col pb-10">
       <UnifiedHeader
         title={t('statistics') || 'الإحصائيات'}
         subtitle={t('dailyStats') || 'متابعة وردك اليومي وإنجازاتك'}
@@ -180,38 +193,38 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
           <button
             type="button"
             onClick={handleResetStats}
-            className="w-11 h-11 rounded-2xl border bg-red-500/10 border-red-500/20 text-red-500 flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+            className="w-9 h-9 rounded-xl border bg-red-500/10 border-red-500/20 text-red-500 flex items-center justify-center cursor-pointer transition-transform active:scale-95"
             aria-label={t('resetStats') || 'تصفير الإحصائيات'}
           >
-            <RotateCcw size={18} />
+            <RotateCcw size={16} />
           </button>
         }
       />
 
-      <main className="w-full max-w-[1040px] mx-auto px-4 flex-1 flex flex-col gap-5">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 flex flex-col gap-4">
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex-1 flex flex-col gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          <div className="lg:col-span-5 flex flex-col gap-2.5">
             {/* Daily Goal Card */}
             <section
-              className="rounded-[24px] border p-5 surface-card"
+              className="rounded-[18px] border p-3 surface-card"
               style={{
                 backgroundColor: theme.card,
                 borderColor: theme.border,
                 color: theme.text,
               }}
             >
-              <div className="flex items-center justify-between mb-3.5">
+              <div className="flex items-center justify-between mb-2.5">
                 <div>
-                  <p className="text-xs font-bold" style={{ color: theme.textSecondary }}>
+                  <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
                     {t('dailyGoal') || 'الهدف اليومي'}
                   </p>
-                  <p className="text-3xl font-extrabold mt-0.5 tabular-nums tracking-tight">
+                  <p className="text-2xl font-extrabold mt-0.5 tabular-nums tracking-tight">
                     {todayStats.count}
-                    <span className="text-base font-bold opacity-55 ms-1.5">/ {goal}</span>
+                    <span className="text-sm font-bold opacity-55 ms-1.5">/ {goal}</span>
                   </p>
                 </div>
                 <div
-                  className="w-13 h-13 rounded-2xl flex items-center justify-center font-extrabold text-sm tabular-nums"
+                  className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-xs tabular-nums"
                   style={{
                     backgroundColor: theme.primaryLight,
                     color: theme.isGolden ? theme.accent : theme.text,
@@ -222,7 +235,7 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                 </div>
               </div>
               <div
-                className="w-full h-2.5 rounded-full overflow-hidden"
+                className="w-full h-2 rounded-full overflow-hidden"
                 style={{ backgroundColor: theme.progressTrack }}
               >
                 <div
@@ -233,109 +246,109 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
             </section>
 
             {/* 4 Summary KPI Tiles */}
-            <section className="grid grid-cols-2 gap-3">
+            <section className="grid grid-cols-2 gap-2.5">
               <div
-                className="rounded-2xl border p-4 surface-card"
+                className="rounded-xl border p-3 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center mb-2"
                   style={{
                     backgroundColor: theme.isGolden ? 'rgba(245, 196, 81, 0.14)' : 'rgba(45, 139, 111, 0.12)',
                     color: theme.isGolden ? theme.accent : '#2D8B6F',
                   }}
                 >
-                  <TrendingUp size={18} />
+                  <TrendingUp size={16} />
                 </div>
-                <p className="text-2xl font-extrabold tabular-nums">{todayStats.count}</p>
-                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
+                <p className="text-xl font-extrabold tabular-nums">{todayStats.count}</p>
+                <p className="text-[11px] font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('today') || 'اليوم'}
                 </p>
               </div>
 
               <div
-                className="rounded-2xl border p-4 surface-card"
+                className="rounded-xl border p-3 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center mb-2"
                   style={{
                     backgroundColor: 'rgba(212, 168, 83, 0.14)',
                     color: theme.accent,
                   }}
                 >
-                  <Award size={18} />
+                  <Award size={16} />
                 </div>
-                <p className="text-2xl font-extrabold tabular-nums">{totalCount}</p>
-                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
+                <p className="text-xl font-extrabold tabular-nums">{totalCount}</p>
+                <p className="text-[11px] font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('totalDhikr') || 'الإجمالي'}
                 </p>
               </div>
 
               <div
-                className="rounded-2xl border p-4 surface-card"
+                className="rounded-xl border p-3 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center mb-2"
                   style={{
                     backgroundColor: 'rgba(217, 119, 6, 0.14)',
                     color: theme.isGolden ? '#FFD166' : '#D97706',
                   }}
                 >
-                  <Flame size={18} />
+                  <Flame size={16} />
                 </div>
-                <p className="text-2xl font-extrabold tabular-nums">{streak}</p>
-                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
+                <p className="text-xl font-extrabold tabular-nums">{streak}</p>
+                <p className="text-[11px] font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('streakDays') || 'أيام متتالية'}
                 </p>
               </div>
 
               <div
-                className="rounded-2xl border p-4 surface-card"
+                className="rounded-xl border p-3 surface-card"
                 style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
               >
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center mb-2"
                   style={{
                     backgroundColor: theme.isGolden ? 'rgba(245, 196, 81, 0.14)' : 'rgba(55, 119, 168, 0.12)',
                     color: theme.isGolden ? theme.accent : '#3777A8',
                   }}
                 >
-                  <CheckCircle2 size={18} />
+                  <CheckCircle2 size={16} />
                 </div>
-                <p className="text-2xl font-extrabold tabular-nums">{todayStats.dhikrCompleted}</p>
-                <p className="text-xs font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
+                <p className="text-xl font-extrabold tabular-nums">{todayStats.dhikrCompleted}</p>
+                <p className="text-[11px] font-semibold mt-0.5" style={{ color: theme.textSecondary }}>
                   {t('completed') || 'مكتمل'}
                 </p>
               </div>
             </section>
           </div>
 
-          <div className="lg:col-span-7 flex flex-col gap-4">
+          <div className="lg:col-span-7 flex flex-col gap-3">
             {/* Last 7 Days Recharts Trend Line Chart (Firestore Synced) */}
             <section
-              className="rounded-[24px] border p-5 surface-card"
+              className="rounded-[18px] border p-3.5 surface-card"
               style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
             >
-              <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
+              <div className="flex items-start justify-between gap-2.5 mb-3 flex-wrap">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold flex items-center gap-2">
-                    <Calendar size={17} style={{ color: theme.accent }} />
+                  <h3 className="text-xs font-extrabold flex items-center gap-1.5">
+                    <Calendar size={15} style={{ color: theme.accent }} />
                     <span>{t('dailyProgress') || 'منحنى نشاط آخر 7 أيام'}</span>
                   </h3>
                   <p
-                    className="text-xs mt-1 tabular-nums flex items-center gap-1.5 flex-wrap"
+                    className="text-[11px] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap"
                     style={{ color: theme.textSecondary }}
                   >
                     <span>
                       {user
                         ? isArabic
-                          ? 'مزامنة مباشرة من Firestore'
-                          : 'Live from Firestore'
+                          ? 'مزامنة سحابية عبر Google'
+                          : 'Cloud sync via Google'
                         : isArabic
-                          ? 'سجل محلي · سجّل الدخول للمزامنة السحابية'
-                          : 'Local history · Sign in for Firestore sync'}
+                          ? 'سجل محلي · اربط حساب Google للمزامنة السحابية'
+                          : 'Local history · Connect Google for cloud sync'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
@@ -350,14 +363,14 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                       type="button"
                       onClick={handleManualSync}
                       disabled={isSyncing}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap shrink-0"
+                      className="min-h-[34px] px-3 py-1.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: theme.cardElevated,
                         borderColor: theme.border,
                         color: theme.text,
                       }}
                     >
-                      <RefreshCw size={14} className={isSyncing ? 'animate-spin' : undefined} />
+                      <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
                       <span>{isArabic ? 'مزامنة' : 'Sync'}</span>
                     </button>
                   ) : (
@@ -365,25 +378,25 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
                       type="button"
                       onClick={handleSignInClick}
                       disabled={isSigningIn}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60 whitespace-nowrap shrink-0"
+                      className="min-h-[34px] px-3 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-60 whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: theme.buttonBg,
                         color: theme.buttonText,
                       }}
                     >
                       {isSigningIn ? (
-                        <Loader2 size={14} className="animate-spin" />
+                        <Loader2 size={13} className="animate-spin" />
                       ) : (
-                        <LogIn size={14} />
+                        <GoogleMarkIcon size={14} />
                       )}
-                      <span>{isArabic ? 'ربط Firestore' : 'Sync with Google'}</span>
+                      <span>{isArabic ? 'ربط بحساب Google' : 'Connect Google'}</span>
                     </button>
                   ))}
               </div>
 
               {errorMessage && (
                 <div
-                  className="mb-3 px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs"
+                  className="mb-2.5 px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-[11px]"
                   style={{ borderColor: theme.border, color: '#EF4444' }}
                 >
                   <span className="font-bold">{errorMessage}</span>
@@ -398,14 +411,14 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
               )}
 
               {user && isLoading && !hasSnapshotLoaded ? (
-                <div className="h-56 w-full flex flex-col items-center justify-center gap-2">
-                  <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
-                  <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
-                    {isArabic ? 'جارٍ جلب بيانات آخر 7 أيام من Firestore...' : 'Loading 7-day trend from Firestore...'}
+                <div className="h-44 w-full flex flex-col items-center justify-center gap-2">
+                  <Loader2 size={22} className="animate-spin" style={{ color: theme.accent }} />
+                  <p className="text-[11px] font-semibold" style={{ color: theme.textSecondary }}>
+                    {isArabic ? 'جارٍ جلب بيانات آخر 7 أيام من السحابة...' : 'Loading 7-day trend from cloud...'}
                   </p>
                 </div>
               ) : (
-                <div dir="ltr" className="w-full h-56">
+                <div dir="ltr" className="w-full h-44">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart
                       data={last7Days}
@@ -546,10 +559,10 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
 
             {/* Dhikr Breakdown — sleek hairline rows inside single card */}
             <section
-              className="rounded-[24px] border p-5 surface-card"
+              className="rounded-[18px] border p-3.5 surface-card"
               style={{ backgroundColor: theme.card, borderColor: theme.border, color: theme.text }}
             >
-              <h3 className="text-sm font-extrabold mb-3">{t('dhikrDetails') || 'تفاصيل الأذكار'}</h3>
+              <h3 className="text-xs font-extrabold mb-2">{t('dhikrDetails') || 'تفاصيل الأذكار'}</h3>
               <div className="divide-y" style={{ borderColor: theme.border }}>
                 {dhikrList.map((d) => {
                   const pct =
@@ -588,6 +601,9 @@ export function StatisticsPage({ onBack }: StatisticsPageProps) {
             </section>
           </div>
         </div>
+
+        {/* Detailed Recitation Progress Chart (Verses Read + Listening Time) */}
+        <RecitationProgressChart />
       </main>
     </div>
   );

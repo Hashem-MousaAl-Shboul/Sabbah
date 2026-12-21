@@ -1,5 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Minus, RotateCcw, Vibrate, VibrateOff } from 'lucide-react';
 import { useTheme } from '@/theme/useTheme';
+import type { TasbihCharacterId } from '@/constants/tasbihCharacters';
 import type { Dhikr } from '@/types';
 
 interface TasbihSceneCanvasProps {
@@ -9,11 +11,23 @@ interface TasbihSceneCanvasProps {
   showTransliteration: boolean;
   showTranslation: boolean;
   isArabic: boolean;
+  characterId?: TasbihCharacterId;
+  vibrationEnabled?: boolean;
+  onToggleVibration?: () => void;
+  onDecrement?: () => void;
+  onReset?: () => void;
 }
 
-const QUICK_TARGET_COUNTS = [33, 99, 100] as const;
+const TARGET_PRESETS = [33, 99, 100] as const;
 
 interface PebbleSlot {
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+interface PopEffect {
+  id: number;
   cx: number;
   cy: number;
   r: number;
@@ -31,47 +45,47 @@ interface FallingBead {
   landY: number;
 }
 
-interface PopEffect {
-  id: number;
-  cx: number;
-  cy: number;
-  r: number;
-}
-
+// Upper-left diagonal coral-peach pearl strand matching the exact screenshot (8 glossy beads)
 const ROSARY_BEADS = Array.from({ length: 8 }, (_, i) => {
-  const t = 0.04 + (i / 8) * 0.85;
+  const t = 0.045 + (i / 8) * 0.855;
   const inv = 1 - t;
   return {
-    x: inv * inv * -8 + 2 * inv * t * 86 + t * t * 188,
-    y: inv * inv * 10 + 2 * inv * t * 36 + t * t * 56,
-    r: 9.0,
+    x: inv * inv * -10 + 2 * inv * t * 94 + t * t * 184,
+    y: inv * inv * 12 + 2 * inv * t * 38 + t * t * 52,
+    r: 10.6,
   };
 });
 
 /**
- * Generates a symmetrical `total`-pebble dome mound resting right inside the bowl rim (y=265),
- * ordered bottom-to-top so the crown pebbles at the end vanish first on every tap.
+ * Generates a full symmetrical rounded dome mound of glossy black pebbles sitting snugly
+ * inside the wooden bowl rim (y=118 in the figure SVG viewBox 0 0 420 260).
+ * Ordered bottom-to-top so crown pebbles knock away first on every tap.
  */
 function buildDynamicBowlPebbles(total: number): PebbleSlot[] {
   const count = Math.max(1, Math.min(100, Math.round(total)));
-  const r = count <= 35 ? 6.0 : count <= 65 ? 5.1 : 4.45;
-  const dx = r * 1.94;
-  const dy = r * 1.62;
-  const baseY = 261;
-  const centerX = 210;
+  // Match exact visual packing of ~100 shiny rounded black spheres in a proud dome
+  const rows =
+    count === 100
+      ? [15, 14, 13, 13, 12, 10, 9, 8, 6] // sums to 100 — exact screenshot mound silhouette
+      : (() => {
+          const cap0 = Math.min(15, Math.max(4, Math.ceil(Math.sqrt(count * 2.25))));
+          const arr: number[] = [];
+          let assigned = 0;
+          let rowIdx = 0;
+          while (assigned < count) {
+            const take = Math.min(Math.max(1, Math.round(cap0 - rowIdx * 1.15)), count - assigned);
+            arr.push(take);
+            assigned += take;
+            rowIdx += 1;
+          }
+          return arr;
+        })();
 
-  const cap0 = Math.min(17, Math.max(4, Math.ceil(Math.sqrt(count * 2.35))));
-  const rows: number[] = [];
-  let assigned = 0;
-  let rowIdx = 0;
-
-  while (assigned < count) {
-    const rawCap = Math.max(1, Math.round(cap0 - rowIdx * 1.45));
-    const take = Math.min(rawCap, count - assigned);
-    rows.push(take);
-    assigned += take;
-    rowIdx += 1;
-  }
+  const r = count <= 35 ? 6.6 : count <= 65 ? 5.9 : 5.35;
+  const dx = r * 1.88;
+  const dy = r * 1.56;
+  const baseY = 112;
+  const centerX = 204;
 
   const slots: PebbleSlot[] = [];
   rows.forEach((rowCount, rIdx) => {
@@ -79,20 +93,16 @@ function buildDynamicBowlPebbles(total: number): PebbleSlot[] {
     const rowWidth = (rowCount - 1) * dx;
     const startX = centerX - rowWidth / 2;
     for (let i = 0; i < rowCount; i++) {
-      const jitterX = (((i * 7 + rIdx * 13) % 5) - 2) * 0.35;
-      const jitterY = (((i * 11 + rIdx * 5) % 3) - 1) * 0.35;
-      slots.push({
-        cx: startX + i * dx + jitterX,
-        cy: y + jitterY,
-        r,
-      });
+      const jitterX = (((i * 7 + rIdx * 13) % 5) - 2) * 0.25;
+      const jitterY = (((i * 11 + rIdx * 5) % 3) - 1) * 0.25;
+      slots.push({ cx: startX + i * dx + jitterX, cy: y + jitterY, r });
     }
   });
 
   return slots;
 }
 
-function getCategoryPillLabel(dhikr: Dhikr): string {
+function getCategoryLabel(dhikr: Dhikr): string {
   const tr = dhikr.transliteration.toLowerCase();
   if (tr.includes('astaghfir') || dhikr.arabicText.includes('أستغفر')) return 'ISTIGHFAR';
   if (tr.includes('subhan') || dhikr.arabicText.includes('سبحان')) return 'TASBIH';
@@ -100,45 +110,6 @@ function getCategoryPillLabel(dhikr: Dhikr): string {
   if (tr.includes('akbar') || dhikr.arabicText.includes('أكبر')) return 'TAKBIR';
   if (tr.includes('ilaha') || dhikr.arabicText.includes('إله')) return 'TAHLIL';
   return 'DHIKR';
-}
-
-function getMotivationalLines(
-  dhikr: Dhikr,
-  isArabic: boolean,
-  isComplete: boolean
-): { title: string; subtitle: string } {
-  const isIstighfar =
-    dhikr.transliteration.toLowerCase().includes('astaghfir') ||
-    dhikr.arabicText.includes('أستغفر');
-
-  if (isArabic) {
-    if (isComplete) {
-      return {
-        title: 'تقبل الله منا ومنكم',
-        subtitle: 'أتممت التسبيح بفضل الله\nوخفّ حِملك مطمئناً',
-      };
-    }
-    return {
-      title: 'خفّف حِملك',
-      subtitle: isIstighfar
-        ? 'كل استغفارٍ\nيحطّ عنك وزراً'
-        : 'كل تسبيحةٍ\nتحطّ وزراً وترفع درجة',
-    };
-  }
-
-  if (isComplete) {
-    return {
-      title: 'تقبل الله منا ومنكم',
-      subtitle: 'May Allah accept from us & you\nYour load is lightened',
-    };
-  }
-
-  return {
-    title: 'Lighten your\nload',
-    subtitle: isIstighfar
-      ? 'every istighfar\nknocks a sin away'
-      : 'every dhikr\nilluminates your heart',
-  };
 }
 
 function evalQuadBezier(p0: number, p1: number, p2: number, t: number): number {
@@ -154,61 +125,16 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-const DuneBackdrop = memo(function DuneBackdrop({
-  duneBack,
-  duneFront,
-  duneRidge,
-}: {
-  duneBack: string;
-  duneFront: string;
-  duneRidge: string;
-}) {
-  return (
-    <g aria-hidden="true">
-      <path
-        d="M 0 334 Q 98 311, 198 327 T 420 323 L 420 375 L 0 375 Z"
-        fill={duneBack}
-        opacity={0.85}
-      />
-      <path
-        d="M 0 334 Q 98 311, 198 327 T 420 323"
-        fill="none"
-        stroke={duneRidge}
-        strokeWidth={1.2}
-      />
-      <path
-        d="M 0 340 Q 130 334, 240 339 T 420 336 L 420 375 L 0 375 Z"
-        fill={duneFront}
-      />
-    </g>
-  );
-});
+const GROUND_TICKS = Array.from({ length: 19 }, (_, i) => 16 + i * 22);
 
-const PebbleMoundLayer = memo(function PebbleMoundLayer({
-  slots,
-  visibleCount,
-  pebbleStroke,
-}: {
-  slots: PebbleSlot[];
-  visibleCount: number;
-  pebbleStroke: string;
-}) {
-  return (
-    <g>
-      {slots.slice(0, visibleCount).map((p, idx) => (
-        <circle
-          key={idx}
-          cx={p.cx}
-          cy={p.cy}
-          r={p.r}
-          fill="url(#obsidianPebble)"
-          stroke={pebbleStroke}
-          strokeWidth={0.5}
-        />
-      ))}
-    </g>
-  );
-});
+const NIGHT_STARS = [
+  { x: 46, y: 24, r: 1.3, delay: '0s' },
+  { x: 112, y: 50, r: 1.1, delay: '0.8s' },
+  { x: 170, y: 20, r: 1.2, delay: '1.5s' },
+  { x: 256, y: 34, r: 1.0, delay: '2.1s' },
+  { x: 312, y: 22, r: 1.4, delay: '0.5s' },
+  { x: 368, y: 42, r: 1.2, delay: '1.8s' },
+] as const;
 
 export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   dhikr,
@@ -217,6 +143,10 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   showTransliteration,
   showTranslation,
   isArabic,
+  vibrationEnabled = true,
+  onToggleVibration,
+  onDecrement,
+  onReset,
 }: TasbihSceneCanvasProps) {
   const theme = useTheme();
   const isGolden = theme.isGolden;
@@ -226,12 +156,8 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   const ratio = Math.min(1, dhikr.count / safeTarget);
   const isComplete = dhikr.count >= safeTarget;
 
-  // 1:1 mapping up to 100 pebbles so every tap visibly knocks 1 black pebble away
   const pebbleTotal = safeTarget <= 100 ? safeTarget : 100;
-  const pebbleSlots = useMemo(
-    () => buildDynamicBowlPebbles(pebbleTotal),
-    [pebbleTotal]
-  );
+  const pebbleSlots = useMemo(() => buildDynamicBowlPebbles(pebbleTotal), [pebbleTotal]);
 
   const targetRemaining = useMemo(() => {
     if (dhikr.count >= safeTarget) return 0;
@@ -239,27 +165,22 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
     return Math.max(1, Math.round(pebbleTotal * (1 - dhikr.count / safeTarget)));
   }, [dhikr.count, safeTarget, pebbleTotal]);
 
+  const [popEffects, setPopEffects] = useState<PopEffect[]>([]);
   const [fallingBeads, setFallingBeads] = useState<FallingBead[]>([]);
   const [inFlightHoldCount, setInFlightHoldCount] = useState(0);
-  const [popEffects, setPopEffects] = useState<PopEffect[]>([]);
 
   const prevDhikrIdRef = useRef<string>(dhikr.id);
   const prevCountRef = useRef<number>(dhikr.count);
-  const nextBeadIdRef = useRef<number>(1);
+  const nextIdRef = useRef<number>(1);
   const rafRef = useRef<number | null>(null);
   const timeoutsRef = useRef<Set<number>>(new Set());
   const fallingBeadsRef = useRef<FallingBead[]>([]);
   fallingBeadsRef.current = fallingBeads;
-  const beadNodeRefs = useRef<
-    Map<number, { main: SVGGElement | null; trail: SVGGElement | null }>
-  >(new Map());
-  const bowlLiftYRef = useRef<number>(0);
+  const beadNodeRefs = useRef<Map<number, SVGGElement | null>>(new Map());
 
-  // GPU-composited zero-re-render animation targets
-  const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
   const counterRingRef = useRef<HTMLDivElement | null>(null);
   const cordBeadsGroupRef = useRef<SVGGElement | null>(null);
-  const upperRigRef = useRef<SVGGElement | null>(null);
+  const charRigRef = useRef<HTMLDivElement | null>(null);
 
   const scheduleTimeout = (cb: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -278,60 +199,32 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
     };
   }, []);
 
-  const triggerCordSlide = () => {
-    if (prefersReducedMotion() || !cordBeadsGroupRef.current?.animate) return;
-    cordBeadsGroupRef.current.animate(
-      [
-        { transform: 'translate(0px, 0px)' },
-        { transform: 'translate(10px, 2.1px)' },
-        { transform: 'translate(0px, 0px)' },
-      ],
-      {
-        duration: 210,
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-      }
-    );
-  };
-
-  const triggerTactileCushion = () => {
+  const triggerTapFeedback = () => {
     if (prefersReducedMotion()) return;
-    heroTitleRef.current?.animate?.(
-      [
-        { transform: 'scale(1)' },
-        { transform: 'scale(0.985)' },
-        { transform: 'scale(1)' },
-      ],
-      { duration: 150, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-    );
     counterRingRef.current?.animate?.(
       [
         { transform: 'scale(1)' },
         { transform: 'scale(0.92)' },
-        { transform: 'scale(1.02)' },
+        { transform: 'scale(1.03)' },
         { transform: 'scale(1)' },
       ],
-      { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
-    upperRigRef.current?.animate?.(
+    cordBeadsGroupRef.current?.animate?.(
       [
-        { transform: 'translateY(0px)' },
-        { transform: 'translateY(2.2px)' },
-        { transform: 'translateY(-0.5px)' },
-        { transform: 'translateY(0px)' },
+        { transform: 'translate(0px, 0px)' },
+        { transform: 'translate(9px, 2px)' },
+        { transform: 'translate(0px, 0px)' },
+      ],
+      { duration: 210, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+    );
+    charRigRef.current?.animate?.(
+      [
+        { transform: 'translateY(0px) scale(1)' },
+        { transform: 'translateY(-4px) scale(1.03)' },
+        { transform: 'translateY(0px) scale(1)' },
       ],
       { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-    );
-  };
-
-  const triggerBowlLandSettle = () => {
-    if (prefersReducedMotion() || !upperRigRef.current?.animate) return;
-    upperRigRef.current.animate(
-      [
-        { transform: 'translateY(0px)' },
-        { transform: 'translateY(1.4px)' },
-        { transform: 'translateY(0px)' },
-      ],
-      { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
   };
 
@@ -347,7 +240,6 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
 
     const prevCount = prevCountRef.current;
     prevCountRef.current = dhikr.count;
-
     if (dhikr.count <= prevCount) {
       setFallingBeads([]);
       setInFlightHoldCount(0);
@@ -355,58 +247,42 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
       return;
     }
 
-    triggerCordSlide();
+    if (prefersReducedMotion()) return;
 
-    const delta = Math.min(5, dhikr.count - prevCount);
-    const dropDuration = 410;
-    const now = performance.now();
+    const slotIdx = Math.min(pebbleSlots.length - 1, Math.max(0, targetRemaining));
+    const slot = pebbleSlots[slotIdx] ?? { cx: 204, cy: 90, r: 5.35 };
+    const id = nextIdRef.current++;
 
-    for (let step = 0; step < delta; step++) {
-      const slotIdx = Math.min(
-        pebbleSlots.length - 1,
-        Math.max(0, targetRemaining + step)
-      );
-      const targetSlot = pebbleSlots[slotIdx] ?? { cx: 210, cy: 250, r: 4.5 };
+    const landX = 210 + (slot.cx - 204) * 0.56;
+    const landY = 128 + (slot.cy - 114) * 0.56;
 
-      const id = nextBeadIdRef.current++;
-      const startX = 186;
-      const startY = 56;
-      const landX = targetSlot.cx;
-      const landY = targetSlot.cy;
-      const ctrlX = (startX + landX) / 2 - 20;
-      const ctrlY = startY + 52;
+    const bead: FallingBead = {
+      id,
+      startAt: performance.now(),
+      duration: 340,
+      startX: 168,
+      startY: -40,
+      ctrlX: (168 + landX) / 2 + 10,
+      ctrlY: 16,
+      landX,
+      landY,
+    };
 
-      const newBead: FallingBead = {
-        id,
-        startAt: now + step * 50,
-        duration: dropDuration,
-        startX,
-        startY,
-        ctrlX,
-        ctrlY,
-        landX,
-        landY,
-      };
+    setFallingBeads((prev) => [...prev.slice(-6), bead]);
+    setInFlightHoldCount((c) => c + 1);
 
-      setFallingBeads((prev) => [...prev.slice(-10), newBead]);
-      setInFlightHoldCount((c) => c + 1);
-
+    scheduleTimeout(() => {
+      setFallingBeads((prev) => prev.filter((b) => b.id !== id));
+      setInFlightHoldCount((c) => Math.max(0, c - 1));
+      const popId = id * 1000;
+      setPopEffects((prev) => [
+        ...prev.slice(-5),
+        { id: popId, cx: slot.cx, cy: slot.cy, r: slot.r },
+      ]);
       scheduleTimeout(() => {
-        setFallingBeads((prev) => prev.filter((b) => b.id !== id));
-        setInFlightHoldCount((c) => Math.max(0, c - 1));
-        if (step === 0) triggerBowlLandSettle();
-
-        const popId = id * 1000;
-        setPopEffects((prev) => [
-          ...prev.slice(-7),
-          { id: popId, cx: landX, cy: landY, r: targetSlot.r },
-        ]);
-
-        scheduleTimeout(() => {
-          setPopEffects((prev) => prev.filter((p) => p.id !== popId));
-        }, 420);
-      }, dropDuration + step * 50);
-    }
+        setPopEffects((prev) => prev.filter((p) => p.id !== popId));
+      }, 390);
+    }, bead.duration);
   }, [dhikr.id, dhikr.count, targetRemaining, pebbleSlots]);
 
   useEffect(() => {
@@ -417,58 +293,29 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
       }
       return;
     }
-
     let active = true;
     const tick = () => {
       if (!active) return;
       const now = performance.now();
-      const liftY = bowlLiftYRef.current;
-
       for (const bead of fallingBeadsRef.current) {
-        const nodes = beadNodeRefs.current.get(bead.id);
-        if (!nodes?.main) continue;
-
-        const rawProgress = (now - bead.startAt) / bead.duration;
-        if (rawProgress < 0 || rawProgress > 1) {
-          nodes.main.setAttribute('opacity', '0');
-          if (nodes.trail) nodes.trail.setAttribute('opacity', '0');
+        const el = beadNodeRefs.current.get(bead.id);
+        if (!el) continue;
+        const p = (now - bead.startAt) / bead.duration;
+        if (p < 0 || p > 1) {
+          el.setAttribute('opacity', '0');
           continue;
         }
-
-        const t = rawProgress * rawProgress * (1.25 - 0.25 * rawProgress);
-        const clampedT = Math.min(1, Math.max(0, t));
-        const adjustedLandY = bead.landY + liftY;
-        const x = evalQuadBezier(bead.startX, bead.ctrlX, bead.landX, clampedT);
-        const y = evalQuadBezier(bead.startY, bead.ctrlY, adjustedLandY, clampedT);
-        const scale = 1 - clampedT * 0.24;
-
-        nodes.main.setAttribute('opacity', '0.98');
-        nodes.main.setAttribute(
-          'transform',
-          `translate(${x.toFixed(2)}, ${y.toFixed(2)}) scale(${scale.toFixed(3)})`
-        );
-
-        if (nodes.trail) {
-          if (clampedT > 0.08) {
-            const trailT = Math.max(0, clampedT - 0.08);
-            const tx = evalQuadBezier(bead.startX, bead.ctrlX, bead.landX, trailT);
-            const ty = evalQuadBezier(bead.startY, bead.ctrlY, adjustedLandY, trailT);
-            nodes.trail.setAttribute('opacity', '0.32');
-            nodes.trail.setAttribute(
-              'transform',
-              `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(3)})`
-            );
-          } else {
-            nodes.trail.setAttribute('opacity', '0');
-          }
-        }
+        const t = p * p * (1.2 - 0.2 * p);
+        const clamped = Math.min(1, Math.max(0, t));
+        const x = evalQuadBezier(bead.startX, bead.ctrlX, bead.landX, clamped);
+        const y = evalQuadBezier(bead.startY, bead.ctrlY, bead.landY, clamped);
+        const sc = 1 - clamped * 0.34;
+        el.setAttribute('opacity', '0.96');
+        el.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${sc.toFixed(2)})`);
       }
-
       rafRef.current = requestAnimationFrame(tick);
     };
-
     rafRef.current = requestAnimationFrame(tick);
-
     return () => {
       active = false;
       if (rafRef.current !== null) {
@@ -484,355 +331,148 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
     Math.max(0, targetRemaining + inFlightHoldCount)
   );
 
-  // Sculpted carrier anatomy & progressive back-straightening geometry
-  const posture = useMemo(() => {
-    const progress = isComplete ? 1 : ratio;
-    const bend = 1 - progress * 0.34;
-    const relief = 1 - bend; // 0 -> 0.34
-
-    // Shared pelvis + grounded carrying stance on desert dune (y = 339)
-    const frontHipX = 188 + relief * 10;
-    const frontHipY = 297 - relief * 8;
-    const frontKneeX = 218 - relief * 10;
-    const frontKneeY = 315 - relief * 4;
-    const frontAnkleX = 202;
-    const frontAnkleY = 339;
-
-    const backHipX = frontHipX - 7;
-    const backHipY = frontHipY + 0.5;
-    const backKneeX = frontKneeX - 16;
-    const backKneeY = frontKneeY - 1;
-    const backAnkleX = 182;
-    const backAnkleY = 338;
-
-    const shoulderX = 252 - relief * 7;
-    const shoulderY = 281 - relief * 11;
-
-    const backSpineCtrlX = (frontHipX + shoulderX) / 2 - 4;
-    const backSpineCtrlY = (frontHipY + shoulderY) / 2 - 9;
-    const chestCtrlX = (frontHipX + shoulderX) / 2 + 6;
-    const chestCtrlY = (frontHipY + shoulderY) / 2 + 8;
-
-    const shadowShoulderX = shoulderX - 11;
-    const shadowShoulderY = shoulderY + 2;
-
-    const neckBaseX = shoulderX + 4;
-    const neckBaseY = shoulderY + 4;
-    const headX = shoulderX + 29 - relief * 2;
-    const headY = shoulderY + 11.5 * bend;
-
-    const bowlLiftY = shoulderY - 281;
-
-    const elbowX = shoulderX - 17;
-    const elbowY = shoulderY + 13;
-    const handX = 218;
-    const handY = 282 + bowlLiftY;
-
-    const farElbowX = shadowShoulderX - 16;
-    const farElbowY = shadowShoulderY + 11;
-    const farHandX = 200;
-    const farHandY = 281 + bowlLiftY;
-
-    const buildAnatomicalLegPath = (
-      hx: number,
-      hy: number,
-      kx: number,
-      ky: number,
-      ax: number,
-      ay: number,
-      footDir = 1
-    ) => {
-      const segNormal = (x1: number, y1: number, x2: number, y2: number) => {
-        const dx = x2 - x1;
-        const dy = y2 - y1;
-        const len = Math.hypot(dx, dy) || 1;
-        let nx = dy / len;
-        let ny = -dx / len;
-        if (nx < 0) {
-          nx = -nx;
-          ny = -ny;
-        }
-        return { nx, ny };
-      };
-
-      const nThigh = segNormal(hx, hy, kx, ky);
-      const nShin = segNormal(kx, ky, ax, ay);
-
-      const sumNx = nThigh.nx + nShin.nx;
-      const sumNy = nThigh.ny + nShin.ny;
-      const sumLen = Math.hypot(sumNx, sumNy) || 1;
-      const kneeNx = sumNx / sumLen;
-      const kneeNy = sumNy / sumLen;
-
-      const hipFrontX = hx + nThigh.nx * 6.1;
-      const hipFrontY = hy + nThigh.ny * 6.1;
-      const hipBackX = hx - nThigh.nx * 6.1;
-      const hipBackY = hy - nThigh.ny * 6.1;
-
-      const kneeFrontX = kx + kneeNx * 5.0;
-      const kneeFrontY = ky + kneeNy * 5.0;
-      const kneeBackX = kx - kneeNx * 4.6;
-      const kneeBackY = ky - kneeNy * 4.6;
-
-      const ankleFrontX = ax + footDir * 3.2;
-      const ankleFrontY = ay - 0.8;
-      const ankleBackX = ax - footDir * 3.2;
-      const ankleBackY = ay - 0.8;
-
-      const toeX = ax + footDir * 13.0;
-      const heelX = ax - footDir * 4.2;
-      const soleY = ay + 2.6;
-
-      return [
-        `M ${hipBackX.toFixed(1)} ${hipBackY.toFixed(1)}`,
-        `Q ${((hipBackX + kneeBackX) / 2 - nThigh.nx * 1.3).toFixed(1)} ${((hipBackY + kneeBackY) / 2 - nThigh.ny * 1.3).toFixed(1)}, ${kneeBackX.toFixed(1)} ${kneeBackY.toFixed(1)}`,
-        `Q ${((kneeBackX + ankleBackX) / 2 - nShin.nx * 1.4).toFixed(1)} ${((kneeBackY + ankleBackY) / 2 - nShin.ny * 1.4).toFixed(1)}, ${ankleBackX.toFixed(1)} ${ankleBackY.toFixed(1)}`,
-        `L ${heelX.toFixed(1)} ${soleY.toFixed(1)}`,
-        `L ${toeX.toFixed(1)} ${soleY.toFixed(1)}`,
-        `Q ${(toeX + footDir * 2.4).toFixed(1)} ${(ay - 0.6).toFixed(1)}, ${(ax + footDir * 6.8).toFixed(1)} ${(ay - 1.4).toFixed(1)}`,
-        `L ${ankleFrontX.toFixed(1)} ${ankleFrontY.toFixed(1)}`,
-        `Q ${((ankleFrontX + kneeFrontX) / 2 + nShin.nx * 1.0).toFixed(1)} ${((ankleFrontY + kneeFrontY) / 2 + nShin.ny * 1.0).toFixed(1)}, ${kneeFrontX.toFixed(1)} ${kneeFrontY.toFixed(1)}`,
-        `Q ${((kneeFrontX + hipFrontX) / 2 + nThigh.nx * 1.3).toFixed(1)} ${((kneeFrontY + hipFrontY) / 2 + nThigh.ny * 1.3).toFixed(1)}, ${hipFrontX.toFixed(1)} ${hipFrontY.toFixed(1)}`,
-        `Q ${hx.toFixed(1)} ${(hy - 6.2).toFixed(1)}, ${hipBackX.toFixed(1)} ${hipBackY.toFixed(1)} Z`,
-      ].join(' ');
-    };
-
-    const frontLegPath = buildAnatomicalLegPath(
-      frontHipX,
-      frontHipY,
-      frontKneeX,
-      frontKneeY,
-      frontAnkleX,
-      frontAnkleY
-    );
-    const backLegPath = buildAnatomicalLegPath(
-      backHipX,
-      backHipY,
-      backKneeX,
-      backKneeY,
-      backAnkleX,
-      backAnkleY
-    );
-
-    const celebrationFrontLegPath = buildAnatomicalLegPath(281, 290, 293, 309, 286, 330, 1);
-    const celebrationBackLegPath = buildAnatomicalLegPath(273, 290, 261, 309, 258, 329, 1);
-
-    const sashTopX = frontHipX * 0.66 + shoulderX * 0.34 - 3;
-    const sashTopY = frontHipY * 0.66 + shoulderY * 0.34 - 5;
-    const sashBotX = frontHipX * 0.66 + shoulderX * 0.34 + 4;
-    const sashBotY = frontHipY * 0.66 + shoulderY * 0.34 + 6;
-
-    return {
-      progress,
-      bend,
-      frontHipX,
-      frontHipY,
-      frontAnkleX,
-      frontAnkleY,
-      backAnkleX,
-      backAnkleY,
-      shoulderX,
-      shoulderY,
-      backSpineCtrlX,
-      backSpineCtrlY,
-      chestCtrlX,
-      chestCtrlY,
-      shadowShoulderX,
-      shadowShoulderY,
-      neckBaseX,
-      neckBaseY,
-      headX,
-      headY,
-      elbowX,
-      elbowY,
-      handX,
-      handY,
-      farElbowX,
-      farElbowY,
-      farHandX,
-      farHandY,
-      sashTopX,
-      sashTopY,
-      sashBotX,
-      sashBotY,
-      bowlLiftY,
-      frontLegPath,
-      backLegPath,
-      celebrationFrontLegPath,
-      celebrationBackLegPath,
-    };
-  }, [isComplete, ratio]);
-
-  bowlLiftYRef.current = posture.bowlLiftY;
+  // Wooden crate sits directly on the character's arms/hands covering his misbaha until pebbles finish
+  const PEBBLE_DOME_TRANSFORM = 'translate(210, 128) scale(0.56) translate(-204, -114)';
 
   const palette = isGolden
     ? {
-        pillBg: 'rgba(26, 22, 12, 0.78)',
-        pillBorder: 'rgba(245, 196, 81, 0.58)',
+        pillBg: 'rgba(26, 22, 12, 0.68)',
+        pillBorder: 'rgba(245, 196, 81, 0.45)',
         pillText: '#E6D39A',
         pillCount: '#FFD166',
         heroInk: '#FFF7DF',
         translitInk: '#F5C451',
         subInk: '#D9C89C',
         accentInk: '#FFD166',
-        dividerLine: 'rgba(245, 196, 81, 0.35)',
+        dividerLine: 'rgba(245, 196, 81, 0.32)',
         moonFill: '#FFE29A',
         moonGlow: 'rgba(255, 209, 102, 0.28)',
-        counterBg: '#1A160C',
-        counterOuterBorder: 'rgba(245, 196, 81, 0.58)',
+        counterBg: '#1E180B',
+        counterOuterBorder: 'rgba(245, 196, 81, 0.65)',
         counterRingTrack: 'rgba(245, 196, 81, 0.2)',
         counterRingFill: '#F5C451',
         counterText: '#FFF7DF',
         counterSubText: '#D4A853',
         copyTitle: '#FFF7DF',
         copySub: '#D6C494',
-        duneBack: '#2D210B',
-        duneFront: '#3C2B0E',
-        duneRidge: 'rgba(245, 196, 81, 0.24)',
-        skinHighlight: '#F7D399',
-        skinBase: '#DDA963',
-        skinShadow: '#9B6F32',
-        robeHighlight: '#FFF3D1',
-        robeBase: '#E9C97B',
-        robeShadow: '#A27B2E',
-        robeRim: 'rgba(255, 248, 220, 0.58)',
-        sashFill: '#8F5B14',
-        sashTrim: '#FFD166',
-        kufiBase: '#FFF7DF',
-        kufiShadow: '#D4AE5E',
-        kufiBand: '#B87A1E',
-        trouserBase: '#3E2D13',
-        trouserShadow: '#261B0A',
-        sandalFill: '#8F5B14',
-        eyeInk: '#1A140B',
-        cheekTint: 'rgba(232, 120, 82, 0.36)',
-        sweatFill: '#BFE9FF',
-        bowlRimTop: '#F5C96B',
+        mtnFarTop: '#352610',
+        mtnFarBot: '#1E1508',
+        mtnMidTop: '#4A3516',
+        mtnMidBot: '#2A1D0B',
+        mtnLight: '#B08334',
+        mtnShade: '#140D04',
+        duneBack: '#3D2B10',
+        duneFront: '#241808',
+        groundLine: 'rgba(245, 196, 81, 0.26)',
+        groundTick: 'rgba(245, 196, 81, 0.34)',
+        figNear: '#F2CC79',
+        figFar: '#B38834',
+        eyeInk: '#1A1308',
         bowlFill: '#6B4815',
-        bowlDark: '#3F2809',
-        bowlPattern: 'rgba(255, 226, 154, 0.35)',
-        beadTop: '#FFF0C2',
+        bowlShade: '#3E280A',
+        bowlRim: '#8C6226',
+        bowlText: '#FFF4D6',
+        beadTop: '#FFE7CF',
         beadMid: '#E3A73E',
         beadBot: '#946718',
-        cordStroke: 'rgba(245, 196, 81, 0.6)',
-        pebbleStroke: 'rgba(255, 232, 163, 0.22)',
-        moundGlow: 'rgba(245, 196, 81, 0.14)',
-        auraColor: 'rgba(255, 209, 102, 0.34)',
-        impactColor: '#FFD166',
+        cordStroke: 'rgba(245, 196, 81, 0.56)',
+        footerText: 'rgba(255, 244, 214, 0.78)',
+        dockBg: 'rgba(20, 16, 8, 0.62)',
+        dockBorder: 'rgba(245, 196, 81, 0.28)',
       }
     : isDark
       ? {
-          pillBg: 'rgba(27, 31, 46, 0.78)',
-          pillBorder: 'rgba(212, 168, 83, 0.45)',
+          pillBg: 'rgba(18, 25, 42, 0.68)',
+          pillBorder: 'rgba(212, 168, 83, 0.42)',
           pillText: '#CBD5E1',
           pillCount: '#F5C451',
           heroInk: '#FFF9F0',
           translitInk: '#F4DFC8',
           subInk: '#B9C3BD',
           accentInk: '#E89B6C',
-          dividerLine: 'rgba(212, 168, 83, 0.35)',
+          dividerLine: 'rgba(212, 168, 83, 0.32)',
           moonFill: '#FBE6BE',
-          moonGlow: 'rgba(251, 230, 190, 0.2)',
-          counterBg: '#232838',
-          counterOuterBorder: 'rgba(212, 168, 83, 0.48)',
+          moonGlow: 'rgba(251, 230, 190, 0.24)',
+          counterBg: '#192238',
+          counterOuterBorder: 'rgba(212, 168, 83, 0.6)',
           counterRingTrack: 'rgba(212, 168, 83, 0.2)',
           counterRingFill: '#D4A853',
           counterText: '#FFFFFF',
           counterSubText: '#B9C3BD',
           copyTitle: '#FFF7EE',
           copySub: '#CBD5E1',
-          duneBack: '#3D2B22',
-          duneFront: '#4F3628',
-          duneRidge: 'rgba(251, 230, 190, 0.2)',
-          skinHighlight: '#F6CCA8',
-          skinBase: '#DFAA82',
-          skinShadow: '#9B6B4D',
-          robeHighlight: '#F7EFE4',
-          robeBase: '#D9CBB9',
-          robeShadow: '#8B7D6D',
-          robeRim: 'rgba(255, 249, 240, 0.52)',
-          sashFill: '#9B5636',
-          sashTrim: '#E89B6C',
-          kufiBase: '#FFF7EE',
-          kufiShadow: '#B8A896',
-          kufiBand: '#D4A853',
-          trouserBase: '#3B2B25',
-          trouserShadow: '#231915',
-          sandalFill: '#8C5237',
-          eyeInk: '#1A130F',
-          cheekTint: 'rgba(232, 118, 96, 0.34)',
-          sweatFill: '#AEE4FF',
-          bowlRimTop: '#C98563',
+          mtnFarTop: '#1E2D50',
+          mtnFarBot: '#141E36',
+          mtnMidTop: '#26385E',
+          mtnMidBot: '#18243E',
+          mtnLight: '#496394',
+          mtnShade: '#0D1426',
+          duneBack: '#1F2D4B',
+          duneFront: '#141D32',
+          groundLine: 'rgba(212, 168, 83, 0.24)',
+          groundTick: 'rgba(212, 168, 83, 0.32)',
+          figNear: '#F2E5D5',
+          figFar: '#A89B8B',
+          eyeInk: '#12192A',
           bowlFill: '#7A4630',
-          bowlDark: '#472517',
-          bowlPattern: 'rgba(244, 223, 200, 0.3)',
-          beadTop: '#FAD4B4',
-          beadMid: '#DE905E',
-          beadBot: '#9C5128',
-          cordStroke: 'rgba(232, 155, 108, 0.58)',
-          pebbleStroke: 'rgba(255, 255, 255, 0.18)',
-          moundGlow: 'rgba(244, 223, 200, 0.12)',
-          auraColor: 'rgba(244, 223, 200, 0.26)',
-          impactColor: '#F5C451',
+          bowlShade: '#422215',
+          bowlRim: '#9C5C40',
+          bowlText: '#FFF3E4',
+          beadTop: '#FCE0CE',
+          beadMid: '#E3976B',
+          beadBot: '#9B4F28',
+          cordStroke: 'rgba(232, 155, 108, 0.56)',
+          footerText: 'rgba(255, 249, 240, 0.78)',
+          dockBg: 'rgba(15, 23, 42, 0.6)',
+          dockBorder: 'rgba(212, 168, 83, 0.24)',
         }
       : {
-          pillBg: 'rgba(255, 252, 247, 0.68)',
-          pillBorder: 'rgba(130, 88, 58, 0.36)',
-          pillText: '#5E4536',
-          pillCount: '#B95729',
-          heroInk: '#28140C',
-          translitInk: '#2F1910',
-          subInk: '#6A4D3D',
-          accentInk: '#B95729',
-          dividerLine: 'rgba(155, 98, 62, 0.34)',
-          moonFill: '#FAECDA',
-          moonGlow: 'rgba(255, 249, 240, 0.92)',
-          counterBg: '#FFFDF9',
-          counterOuterBorder: '#C78F6A',
-          counterRingTrack: 'rgba(185, 87, 41, 0.14)',
-          counterRingFill: '#B95729',
-          counterText: '#2A160E',
-          counterSubText: '#7D604E',
-          copyTitle: '#28140C',
-          copySub: '#5A3E30',
-          duneBack: '#E49B65',
-          duneFront: '#D88B53',
-          duneRidge: 'rgba(255, 248, 236, 0.48)',
-          skinHighlight: '#E7B18A',
-          skinBase: '#C88B61',
-          skinShadow: '#8B5434',
-          robeHighlight: '#FFF9F0',
-          robeBase: '#EFE0CC',
-          robeShadow: '#B99979',
-          robeRim: 'rgba(255, 255, 255, 0.72)',
-          sashFill: '#9B4621',
-          sashTrim: '#D4A853',
-          kufiBase: '#FFFBF4',
-          kufiShadow: '#D7C2A8',
-          kufiBand: '#B95729',
-          trouserBase: '#3A1F14',
-          trouserShadow: '#24120B',
-          sandalFill: '#783B1F',
-          eyeInk: '#24120B',
-          cheekTint: 'rgba(217, 95, 67, 0.3)',
-          sweatFill: '#9CDCF9',
-          bowlRimTop: '#B57153',
-          bowlFill: '#6A3A27',
-          bowlDark: '#3E1E12',
-          bowlPattern: 'rgba(255, 232, 205, 0.35)',
-          beadTop: '#FDE0C6',
-          beadMid: '#E69A6A',
-          beadBot: '#B46032',
-          cordStroke: '#B57B52',
-          pebbleStroke: 'rgba(255, 255, 255, 0.08)',
-          moundGlow: 'transparent',
-          auraColor: 'rgba(255, 236, 194, 0.5)',
-          impactColor: '#B95729',
+          pillBg: 'rgba(255, 252, 246, 0.5)',
+          pillBorder: 'rgba(92, 50, 28, 0.34)',
+          pillText: '#583320',
+          pillCount: '#B84A27',
+          heroInk: '#28130B',
+          translitInk: '#28130B',
+          subInk: '#5F3E2C',
+          accentInk: '#B84A27',
+          dividerLine: 'rgba(130, 82, 50, 0.28)',
+          moonFill: '#FFF1CF',
+          moonGlow: 'rgba(255, 249, 228, 0.85)',
+          counterBg: '#FFFBF4',
+          counterOuterBorder: '#5A2F19',
+          counterRingTrack: 'rgba(92, 50, 28, 0.14)',
+          counterRingFill: '#B84A27',
+          counterText: '#28130B',
+          counterSubText: '#6E4C3A',
+          copyTitle: '#28130B',
+          copySub: '#513424',
+          mtnFarTop: '#EFBB87',
+          mtnFarBot: '#F7D8B4',
+          mtnMidTop: '#DC955F',
+          mtnMidBot: '#EAAC77',
+          mtnLight: '#F9D6AD',
+          mtnShade: '#B66A3A',
+          duneBack: '#D88A4E',
+          duneFront: '#C67339',
+          groundLine: 'rgba(90, 42, 18, 0.28)',
+          groundTick: 'rgba(90, 42, 18, 0.34)',
+          figNear: '#32150A',
+          figFar: '#7D563B',
+          eyeInk: '#FFF9F0',
+          bowlFill: '#85583B',
+          bowlShade: '#4E311C',
+          bowlRim: '#A8744E',
+          bowlText: '#FFF8EE',
+          beadTop: '#FFE9D8',
+          beadMid: '#F1A67E',
+          beadBot: '#CA6D40',
+          cordStroke: '#B0754E',
+          footerText: 'rgba(255, 250, 242, 0.92)',
+          dockBg: 'rgba(255, 248, 236, 0.56)',
+          dockBorder: 'rgba(92, 50, 28, 0.2)',
         };
 
-  const categoryLabel = getCategoryPillLabel(dhikr);
-  const motivation = getMotivationalLines(dhikr, isArabic, showCelebration);
-
+  const categoryLabel = getCategoryLabel(dhikr);
   const translationParts = useMemo(() => {
     const text = dhikr.translation?.trim() || '';
     if (!text) return null;
@@ -842,41 +482,58 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
     return { prefix: `${words.join(' ')} `, highlight };
   }, [dhikr.translation]);
 
+  const isIstighfar =
+    dhikr.transliteration.toLowerCase().includes('astaghfir') ||
+    dhikr.arabicText.includes('أستغفر');
+
+  const motivationTitle = isArabic
+    ? showCelebration
+      ? 'تقبل الله منا ومنكم'
+      : 'خفّف\nحِملك'
+    : showCelebration
+      ? 'تقبل الله منا\nومنكم'
+      : 'Lighten your\nload';
+
+  const motivationSub = isArabic
+    ? showCelebration
+      ? 'أتممت الذكر بفضل الله\nوخفّ حِملك مطمئناً'
+      : isIstighfar
+        ? 'كل استغفارٍ\nيحطّ عنك وزراً'
+        : 'كل تسبيحةٍ\nتحطّ عنك وزراً'
+    : showCelebration
+      ? 'May Allah accept\nYour load is lightened'
+      : isIstighfar
+        ? 'every istighfar\nknocks a sin away'
+        : 'every dhikr\nknocks a sin away';
+
   const ringRadius = 46;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - ratio);
 
-  const handleCanvasTap = () => {
-    triggerTactileCushion();
+  const handleTap = () => {
+    triggerTapFeedback();
     onTap();
   };
-
-  // Progressive serenity halo as pebbles lighten
-  const auraOpacity = showCelebration
-    ? 0.9
-    : posture.progress >= 0.45
-      ? Math.min(0.75, (posture.progress - 0.4) * 1.15)
-      : 0;
 
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={handleCanvasTap}
+      onClick={handleTap}
       onKeyDown={(e) => {
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
-          handleCanvasTap();
+          handleTap();
         }
       }}
       style={{ touchAction: 'manipulation' }}
-      aria-label={`${dhikr.arabicText} - ${dhikr.count} / ${safeTarget}`}
-      className="relative flex-1 flex flex-col justify-between select-none cursor-pointer overflow-hidden"
+      aria-label={`${dhikr.arabicText} — ${dhikr.count} / ${safeTarget}`}
+      className="relative z-10 flex-1 flex flex-col justify-between w-full min-h-[calc(100dvh-180px)] md:min-h-[calc(100dvh-135px)] select-none cursor-pointer overflow-x-clip"
     >
-      {/* Top-Right Glowing Crescent Moon */}
+      {/* Top-Right Glowing Crescent Moon (exact screenshot position) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 right-4 sm:right-12 w-28 h-28 flex items-center justify-center"
+        className="pointer-events-none fixed top-9 right-4 sm:right-10 w-20 h-20 flex items-center justify-center z-0"
       >
         <div
           className="absolute inset-0 rounded-full blur-xl"
@@ -884,20 +541,44 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
             background: `radial-gradient(circle, ${palette.moonGlow} 0%, transparent 72%)`,
           }}
         />
-        <svg width={52} height={52} viewBox="0 0 64 64" className="relative opacity-95">
+        <svg width={40} height={40} viewBox="0 0 64 64" className="relative opacity-95">
           <path
-            d="M42 12 C28 14, 18 26, 20 40 C22 50, 31 56, 42 54 C31 50, 26 39, 28 28 C30 20, 35 15, 42 12 Z"
+            d="M42 12 C27 14, 17 27, 19 41 C21 51, 31 57, 42 55 C30 51, 25 40, 27 28 C29 20, 35 15, 42 12 Z"
             fill={palette.moonFill}
           />
         </svg>
       </div>
 
-      {/* Hero Calligraphy Header */}
-      <div className="relative z-10 w-full max-w-[520px] mx-auto px-5 pt-1 flex flex-col items-center">
+      {/* Subtle Night Stars (Dark / Golden modes only) */}
+      {(isDark || isGolden) && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 420 120"
+          preserveAspectRatio="xMidYMin slice"
+          className="pointer-events-none fixed top-0 inset-x-0 w-full h-[34vh] opacity-80 z-0"
+        >
+          {NIGHT_STARS.map((star, idx) => (
+            <circle
+              key={idx}
+              cx={star.x}
+              cy={star.y}
+              r={star.r}
+              fill={palette.moonFill}
+              className="animate-tasbih-star-twinkle"
+              style={{ animationDelay: star.delay }}
+            />
+          ))}
+        </svg>
+      )}
+
+      {/* 1. Top Sacred Calligraphy Block matching Screenshot */}
+      <div className="relative z-10 w-full max-w-md mx-auto px-4 pt-1 sm:pt-2 flex flex-col items-center">
+        {/* Capsule Pill: ISTIGHFAR · 0 / 100 */}
         <div
-          className="inline-flex items-center gap-2.5 px-3 py-1 text-[11px] font-bold tracking-[0.2em] uppercase tabular-nums border-b"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10px] font-bold tracking-[0.15em] uppercase tabular-nums backdrop-blur-xs"
           style={{
-            borderColor: palette.dividerLine,
+            backgroundColor: palette.pillBg,
+            borderColor: palette.pillBorder,
             color: palette.pillText,
           }}
         >
@@ -911,20 +592,27 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           </span>
         </div>
 
+        {/* Monumental Arabic Dhikr */}
         <h2
-          ref={heroTitleRef}
           dir="rtl"
-          className="font-quran text-[38px] sm:text-[48px] font-bold leading-[1.36] text-center mt-2.5 px-2 will-change-transform"
-          style={{ color: palette.heroInk }}
+          className="font-quran text-[32px] sm:text-[38px] font-bold leading-[1.18] text-center mt-1.5 px-2 heading-balance"
+          style={{
+            color: palette.heroInk,
+            textShadow:
+              isDark || isGolden
+                ? '0 4px 18px rgba(0, 0, 0, 0.4)'
+                : '0 2px 12px rgba(255, 250, 240, 0.72)',
+          }}
         >
           {dhikr.arabicText}
         </h2>
 
-        <div className="w-full max-w-[195px] flex items-center gap-2.5 my-1.5">
+        {/* Thin Hairline Divider + Terracotta Diamond */}
+        <div className="w-full max-w-[164px] flex items-center gap-2 my-1.5">
           <div className="h-px flex-1" style={{ backgroundColor: palette.dividerLine }} />
           <span
             aria-hidden="true"
-            className="w-2 h-2 rotate-45 shrink-0"
+            className="w-1.5 h-1.5 rotate-45 shrink-0"
             style={{ backgroundColor: palette.accentInk }}
           />
           <div className="h-px flex-1" style={{ backgroundColor: palette.dividerLine }} />
@@ -933,7 +621,7 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
         {showTransliteration && dhikr.transliteration && (
           <p
             dir="ltr"
-            className="text-[22px] sm:text-[26px] font-extrabold tracking-tight text-center leading-tight"
+            className="text-[18px] sm:text-[21px] font-extrabold tracking-tight text-center leading-tight"
             style={{ color: palette.translitInk }}
           >
             {dhikr.transliteration}
@@ -943,770 +631,527 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
         {showTranslation && translationParts && (
           <p
             dir="ltr"
-            className="text-xs sm:text-sm font-medium text-center mt-0.5"
+            className="text-[11.5px] sm:text-[12.5px] font-medium text-center mt-0.5"
             style={{ color: palette.subInk }}
           >
             <span>{translationParts.prefix}</span>
-            <strong style={{ color: palette.accentInk, fontWeight: 700 }}>
+            <strong style={{ color: palette.accentInk, fontWeight: 800 }}>
               {translationParts.highlight}
             </strong>
           </p>
         )}
       </div>
 
-      {/* Unified Interactive Scenic Stage */}
-      <div className="relative w-full max-w-[480px] mx-auto flex-1 flex flex-col justify-end mt-1">
-        <div className="relative w-full">
-          {/* Mid-Section: Motivational Copy (Left) + Circular Ring Tap Counter & Quick Presets (Right) */}
-          <div
-            dir="ltr"
-            className="pointer-events-none absolute inset-x-0 top-[14%] z-20 px-5 sm:px-6 flex items-start justify-between gap-3"
+      {/* 2. Upper-Left Diagonal Coral-Peach Pearl Strand (separate clean band — zero text collision!) */}
+      <div className="relative z-10 w-full max-w-[390px] mx-auto -mt-0.5 overflow-visible">
+        <svg
+          viewBox="0 0 420 74"
+          aria-hidden="true"
+          className="pointer-events-none w-full h-auto max-h-[48px] block overflow-visible"
+        >
+          <defs>
+            <radialGradient id="ssPearlBead" cx="34%" cy="28%" r="68%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+              <stop offset="22%" stopColor={palette.beadTop} />
+              <stop offset="56%" stopColor={palette.beadMid} />
+              <stop offset="100%" stopColor={palette.beadBot} />
+            </radialGradient>
+          </defs>
+          <path
+            d="M -10 12 Q 94 38, 186 52"
+            fill="none"
+            stroke={palette.cordStroke}
+            strokeWidth={1.6}
+          />
+          <circle cx={188} cy={52} r={3.6} fill="#C8A028" />
+          <g ref={cordBeadsGroupRef}>
+            {ROSARY_BEADS.map((bead, idx) => (
+              <g key={idx}>
+                <circle cx={bead.x} cy={bead.y + 3.2} r={bead.r * 0.9} fill="#5C2D14" opacity={0.14} />
+                <circle cx={bead.x} cy={bead.y} r={bead.r} fill="url(#ssPearlBead)" />
+              </g>
+            ))}
+          </g>
+        </svg>
+      </div>
+
+      {/* 3. Mid-Row Two-Column Split matching Screenshot: Left Copy + Right White Counter Ring */}
+      <div
+        dir="ltr"
+        className="relative z-10 w-full max-w-[390px] mx-auto px-5 sm:px-6 flex items-center justify-between gap-3 my-0.5"
+      >
+        <div
+          dir={isArabic ? 'rtl' : 'ltr'}
+          className={`max-w-[58%] ${isArabic ? 'text-right' : 'text-left'}`}
+        >
+          <p
+            dir={showCelebration || isArabic ? 'rtl' : 'ltr'}
+            className={`${
+              showCelebration
+                ? 'font-quran text-[19px] sm:text-[21px] leading-[1.2]'
+                : 'text-[17px] sm:text-[19px] leading-[1.16]'
+            } font-extrabold whitespace-pre-line`}
+            style={{ color: showCelebration ? palette.accentInk : palette.copyTitle }}
           >
-            <div
-              dir={isArabic ? 'rtl' : 'ltr'}
-              className={`max-w-[52%] pt-2 ${isArabic ? 'text-right' : 'text-left'}`}
+            {motivationTitle}
+          </p>
+          <p
+            className="text-[11px] sm:text-[12px] font-medium leading-[1.35] mt-1 whitespace-pre-line"
+            style={{ color: palette.copySub }}
+          >
+            {motivationSub}
+          </p>
+        </div>
+
+        <div
+          ref={counterRingRef}
+          className="relative w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full flex items-center justify-center shrink-0 will-change-transform"
+          style={{
+            filter:
+              isDark || isGolden
+                ? 'drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42))'
+                : 'drop-shadow(0 8px 18px rgba(74, 36, 19, 0.16))',
+          }}
+        >
+          <div
+            className="absolute inset-0 rounded-full border-[2px]"
+            style={{ borderColor: palette.counterOuterBorder }}
+          />
+          <svg viewBox="0 0 112 112" className="w-full h-full -rotate-90">
+            <circle
+              cx={56}
+              cy={56}
+              r={ringRadius}
+              fill="none"
+              stroke={palette.counterRingTrack}
+              strokeWidth={4}
+            />
+            <circle
+              cx={56}
+              cy={56}
+              r={ringRadius}
+              fill="none"
+              stroke={palette.counterRingFill}
+              strokeWidth={4}
+              strokeLinecap="round"
+              strokeDasharray={ringCirc}
+              strokeDashoffset={ringOffset}
+              className="transition-[stroke-dashoffset] duration-200 ease-out"
+            />
+          </svg>
+          <div
+            className="absolute w-[64px] h-[64px] sm:w-[70px] sm:h-[70px] rounded-full flex flex-col items-center justify-center border"
+            style={{
+              backgroundColor: palette.counterBg,
+              borderColor: palette.dividerLine,
+            }}
+          >
+            <span
+              className="text-[24px] sm:text-[26px] font-extrabold leading-none tabular-nums"
+              style={{ color: palette.counterText }}
             >
-              <p
-                dir={showCelebration || isArabic ? 'rtl' : 'ltr'}
-                className={`${
-                  showCelebration
-                    ? 'font-quran text-[23px] sm:text-[27px] leading-[1.35]'
-                    : 'text-[19px] sm:text-[22px] leading-[1.2]'
-                } font-extrabold whitespace-pre-line transition-colors duration-200`}
-                style={{ color: showCelebration ? palette.accentInk : palette.copyTitle }}
-              >
-                {motivation.title}
-              </p>
-              <p
-                className="text-[11px] sm:text-xs font-medium leading-relaxed mt-1 whitespace-pre-line"
-                style={{ color: palette.copySub }}
-              >
-                {motivation.subtitle}
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center gap-2 shrink-0">
-              <div
-                ref={counterRingRef}
-                className="relative w-[102px] h-[102px] sm:w-[112px] sm:h-[112px] rounded-full flex items-center justify-center shrink-0 will-change-transform"
-              >
-                <div
-                  className="absolute inset-0 rounded-full border-2"
-                  style={{ borderColor: palette.counterOuterBorder }}
-                />
-                <svg viewBox="0 0 112 112" className="w-full h-full -rotate-90">
-                  <circle
-                    cx={56}
-                    cy={56}
-                    r={ringRadius}
-                    fill="none"
-                    stroke={palette.counterRingTrack}
-                    strokeWidth={3.6}
-                  />
-                  <circle
-                    cx={56}
-                    cy={56}
-                    r={ringRadius}
-                    fill="none"
-                    stroke={palette.counterRingFill}
-                    strokeWidth={3.6}
-                    strokeLinecap="round"
-                    strokeDasharray={ringCirc}
-                    strokeDashoffset={ringOffset}
-                    className="transition-[stroke-dashoffset] duration-200 ease-out"
-                  />
-                </svg>
-                <div
-                  className="absolute w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full flex flex-col items-center justify-center shadow-sm"
-                  style={{ backgroundColor: palette.counterBg }}
-                >
-                  <span
-                    className="text-[26px] sm:text-[28px] font-extrabold leading-none tabular-nums"
-                    style={{ color: palette.counterText }}
-                  >
-                    {dhikr.count}
-                  </span>
-                  <span
-                    className="text-[10px] sm:text-[11px] font-bold mt-1 tabular-nums"
-                    style={{ color: palette.counterSubText }}
-                  >
-                    / {safeTarget}
-                  </span>
-                </div>
-              </div>
-
-              {onSelectTargetCount && (
-                <div
-                  role="group"
-                  aria-label={isArabic ? 'اختيار سريع لعدد التسبيحات' : 'Quick target count presets'}
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  className="pointer-events-auto flex items-center gap-1.5"
-                >
-                  {QUICK_TARGET_COUNTS.map((preset) => {
-                    const isActive = safeTarget === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectTargetCount(preset);
-                        }}
-                        aria-pressed={isActive}
-                        aria-label={
-                          isArabic
-                            ? `تعيين العدد إلى ${preset} وتصفير العداد`
-                            : `Set count target to ${preset} and reset`
-                        }
-                        className="min-w-[36px] h-[30px] px-2 rounded-lg border text-[11px] font-extrabold tabular-nums transition-all duration-150 active:scale-95 cursor-pointer backdrop-blur-md shadow-xs"
-                        style={
-                          isActive
-                            ? {
-                                backgroundColor: palette.counterRingFill,
-                                borderColor: palette.counterRingFill,
-                                color: isGolden || isDark ? '#0B0A07' : '#FFFDF9',
-                              }
-                            : {
-                                backgroundColor: palette.pillBg,
-                                borderColor: palette.pillBorder,
-                                color: palette.pillText,
-                              }
-                        }
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+              {dhikr.count}
+            </span>
+            <span
+              className="text-[9.5px] font-bold mt-0.5 tabular-nums"
+              style={{ color: palette.counterSubText }}
+            >
+              / {safeTarget}
+            </span>
           </div>
+        </div>
+      </div>
 
-          {/* Unified GPU-Composited SVG Canvas */}
+      {/* 4. Bottom Symbolic Stage: Grounded Figure + Locked Desert Dunes & Sand Floor */}
+      <div className="relative z-10 w-full mt-auto flex flex-col items-center">
+        {/* Horizon Band: sculpted layered desert mountains framing the character; feet rest flush on bottom seam */}
+        <div className="relative w-full flex flex-col items-center">
           <svg
-            viewBox="0 0 420 375"
-            className="w-full block overflow-visible"
-            preserveAspectRatio="xMidYMax meet"
+            aria-hidden="true"
+            viewBox="0 0 1200 150"
+            preserveAspectRatio="xMidYMax slice"
+            className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-screen lg:left-auto lg:translate-x-0 lg:start-0 lg:w-[156%] h-[116px] sm:h-[138px] lg:h-[156px] z-0"
           >
             <defs>
-              <radialGradient id="rosaryBeadGrad" cx="34%" cy="28%" r="68%">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
-                <stop offset="18%" stopColor={palette.beadTop} />
-                <stop offset="56%" stopColor={palette.beadMid} />
-                <stop offset="100%" stopColor={palette.beadBot} />
-              </radialGradient>
-
-              <radialGradient id="obsidianPebble" cx="34%" cy="28%" r="68%">
-                <stop offset="0%" stopColor="#8F8D9C" />
-                <stop offset="28%" stopColor="#2A2732" />
-                <stop offset="100%" stopColor="#07060A" />
-              </radialGradient>
-
-              <linearGradient id="bowlBodyGrad" x1="15%" y1="0%" x2="85%" y2="100%">
-                <stop offset="0%" stopColor={palette.bowlRimTop} />
-                <stop offset="38%" stopColor={palette.bowlFill} />
-                <stop offset="100%" stopColor={palette.bowlDark} />
+              <linearGradient id="ssMtnFarGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={palette.mtnFarTop} stopOpacity="0.9" />
+                <stop offset="100%" stopColor={palette.mtnFarBot} stopOpacity="0.48" />
               </linearGradient>
-              <linearGradient id="bowlRimGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor={palette.bowlFill} />
-                <stop offset="48%" stopColor={palette.bowlRimTop} />
-                <stop offset="100%" stopColor={palette.bowlFill} />
+              <linearGradient id="ssMtnMidGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={palette.mtnMidTop} />
+                <stop offset="100%" stopColor={palette.mtnMidBot} />
               </linearGradient>
-
-              <radialGradient id="charSkinGrad" cx="62%" cy="32%" r="72%">
-                <stop offset="0%" stopColor={palette.skinHighlight} />
-                <stop offset="55%" stopColor={palette.skinBase} />
-                <stop offset="100%" stopColor={palette.skinShadow} />
-              </radialGradient>
-
-              <linearGradient id="charRobeGrad" x1="80%" y1="5%" x2="15%" y2="95%">
-                <stop offset="0%" stopColor={palette.robeHighlight} />
-                <stop offset="48%" stopColor={palette.robeBase} />
-                <stop offset="100%" stopColor={palette.robeShadow} />
+              <linearGradient id="ssMtnMist" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={palette.mtnFarBot} stopOpacity="0" />
+                <stop offset="100%" stopColor={palette.mtnFarBot} stopOpacity="0.44" />
               </linearGradient>
-
-              <linearGradient id="charSleeveShadowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={palette.robeBase} />
-                <stop offset="100%" stopColor={palette.robeShadow} />
-              </linearGradient>
-
-              <linearGradient id="charTrouserGrad" x1="65%" y1="0%" x2="25%" y2="100%">
-                <stop offset="0%" stopColor={palette.trouserBase} />
-                <stop offset="100%" stopColor={palette.trouserShadow} />
-              </linearGradient>
-
-              <linearGradient id="charKufiGrad" x1="75%" y1="0%" x2="15%" y2="100%">
-                <stop offset="0%" stopColor={palette.kufiBase} />
-                <stop offset="100%" stopColor={palette.kufiShadow} />
-              </linearGradient>
-
-              <radialGradient id="moundBackdropGlow" cx="50%" cy="60%" r="55%">
-                <stop offset="0%" stopColor={palette.moundGlow} />
-                <stop offset="100%" stopColor="transparent" />
-              </radialGradient>
-
-              <radialGradient id="serenityAuraGrad" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={palette.auraColor} />
-                <stop offset="65%" stopColor={palette.auraColor} stopOpacity="0.22" />
-                <stop offset="100%" stopColor="transparent" />
-              </radialGradient>
             </defs>
 
-            {/* 1. Upper-Left Curved Misbaha Cord & WAAPI-Animated Sliding Beads */}
-            <g aria-hidden="true">
-              <path
-                d="M -8 10 Q 86 36, 188 56"
-                fill="none"
-                stroke={palette.cordStroke}
-                strokeWidth={1.6}
-              />
-              <circle cx={189} cy={56} r={3.6} fill={palette.accentInk} />
-              <g ref={cordBeadsGroupRef}>
-                {ROSARY_BEADS.map((bead, idx) => (
-                  <g key={idx}>
-                    <circle
-                      cx={bead.x}
-                      cy={bead.y + 2.4}
-                      r={bead.r * 0.94}
-                      fill="#3B1A0B"
-                      opacity={0.14}
-                    />
-                    <circle
-                      cx={bead.x}
-                      cy={bead.y}
-                      r={bead.r}
-                      fill="url(#rosaryBeadGrad)"
-                    />
-                  </g>
-                ))}
-              </g>
-            </g>
-
-            {palette.moundGlow !== 'transparent' && (
-              <ellipse cx={210} cy={240} rx={92} ry={46} fill="url(#moundBackdropGlow)" />
-            )}
-
-            {/* 2. Memoized Desert Dunes */}
-            <DuneBackdrop
-              duneBack={palette.duneBack}
-              duneFront={palette.duneFront}
-              duneRidge={palette.duneRidge}
+            {/* Layer 1: Far atmospheric mountain range with peaks framing both mobile & desktop */}
+            <path
+              d="M 0 150 L 0 74 L 118 32 L 228 68 L 320 44 L 420 26 L 494 74 L 560 98 L 636 102 L 704 72 L 778 20 L 866 64 L 962 34 L 1078 66 L 1200 42 L 1200 150 Z"
+              fill="url(#ssMtnFarGrad)"
             />
 
-            {/* 3. Coordinated Character Rig + Bowl OR Graceful Joyful Celebration */}
-            {showCelebration ? (
-              <g className="animate-tasbih-celebrate-enter">
-                <circle
-                  cx={277}
-                  cy={268}
-                  r={58}
-                  fill="url(#serenityAuraGrad)"
-                  className="animate-tasbih-aura-pulse"
-                />
+            {/* Soft desert valley mist separating far and mid peaks */}
+            <rect x={0} y={84} width={1200} height={66} fill="url(#ssMtnMist)" />
 
-                {/* Empty Artisan Bowl resting lightly & tilted on the left dune */}
-                <g transform="translate(148, 326) rotate(-7)">
-                  <ellipse cx={0} cy={12} rx={52} ry={5} fill="#000000" opacity={0.16} />
-                  <path
-                    d="M -68 -14 C -68 10, 68 10, 68 -14 Z"
-                    fill="url(#bowlBodyGrad)"
-                  />
-                  <path
-                    d="M -59 -8 Q 0 -3, 59 -8"
-                    fill="none"
-                    stroke={palette.bowlPattern}
-                    strokeWidth={1.6}
-                    strokeDasharray="4 4"
-                  />
-                  <ellipse cx={0} cy={-14} rx={68} ry={4.4} fill="url(#bowlRimGrad)" />
-                </g>
+            {/* Layer 2: Mid sculpted desert peaks visible cleanly on mobile & desktop */}
+            <path
+              d="M 0 150 L 0 108 L 154 66 L 266 102 L 368 78 L 456 54 L 526 106 L 600 120 L 680 106 L 748 56 L 836 96 L 938 64 L 1054 100 L 1200 76 L 1200 150 Z"
+              fill="url(#ssMtnMidGrad)"
+            />
 
-                {/* Sparkling Celebration Stars around rejoicing figure */}
-                {[
-                  { x: 226, y: 232, s: 1.0, delay: '0ms' },
-                  { x: 326, y: 230, s: 0.94, delay: '220ms' },
-                  { x: 277, y: 202, s: 1.18, delay: '420ms' },
-                  { x: 218, y: 272, s: 0.72, delay: '600ms' },
-                  { x: 334, y: 268, s: 0.8, delay: '320ms' },
-                ].map((star, idx) => (
-                  <g
-                    key={idx}
-                    transform={`translate(${star.x}, ${star.y}) scale(${star.s})`}
-                  >
-                    <path
-                      d="M 0 -7 L 1.8 -1.8 L 7 0 L 1.8 1.8 L 0 7 L -1.8 1.8 L -7 0 L -1.8 -1.8 Z"
-                      fill={palette.impactColor}
-                      className="animate-tasbih-sparkle"
-                      style={{ animationDelay: star.delay }}
-                    />
-                  </g>
-                ))}
+            {/* Sunlit moon-facing right ridge facets */}
+            <polygon points="154,66 192,126 266,102" fill={palette.mtnLight} opacity={0.44} />
+            <polygon points="456,54 486,126 526,106" fill={palette.mtnLight} opacity={0.48} />
+            <polygon points="748,56 786,126 836,96" fill={palette.mtnLight} opacity={0.5} />
+            <polygon points="938,64 982,126 1054,100" fill={palette.mtnLight} opacity={0.46} />
 
-                {/* Graceful Joyfully Rejoicing Character */}
-                <g className="animate-tasbih-joy-bounce">
-                  <path d={posture.celebrationBackLegPath} fill={palette.trouserShadow} />
-                  <path d={posture.celebrationFrontLegPath} fill="url(#charTrouserGrad)" />
-                  <path d="M 255 329 L 270 331 L 269 333 L 254 331 Z" fill={palette.sandalFill} />
-                  <path d="M 283 330 L 299 332 L 298 334 L 282 332 Z" fill={palette.sandalFill} />
+            {/* Soft shaded left ridge slopes for sculptural depth */}
+            <polygon points="154,66 192,126 104,130" fill={palette.mtnShade} opacity={0.22} />
+            <polygon points="456,54 486,126 404,130" fill={palette.mtnShade} opacity={0.22} />
+            <polygon points="748,56 786,126 694,130" fill={palette.mtnShade} opacity={0.2} />
+            <polygon points="938,64 982,126 882,130" fill={palette.mtnShade} opacity={0.2} />
 
-                  <path
-                    d="M 267 259 Q 254 248, 245 234"
-                    fill="none"
-                    stroke="url(#charSkinGrad)"
-                    strokeWidth={5.2}
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M 268 256 L 254 247 L 258 242 L 271 251 Z"
-                    fill="url(#charSleeveShadowGrad)"
-                  />
-                  <circle cx={244} cy={232} r={3.8} fill="url(#charSkinGrad)" />
+            {/* Layer 3: Rolling near foothill dune anchoring cleanly into foreground sand */}
+            <path
+              d="M 0 128 Q 185 112, 390 126 Q 615 140, 860 118 Q 1055 104, 1200 122 L 1200 150 L 0 150 Z"
+              fill={palette.duneBack}
+            />
+          </svg>
 
-                  <path
-                    d="M 264 303 Q 266 280, 265 259 Q 266 252, 277 252 Q 288 252, 289 259 Q 288 280, 291 303 Q 277 306, 264 303 Z"
-                    fill="url(#charRobeGrad)"
-                  />
-                  <path
-                    d="M 288 258 Q 288 279, 290 301"
-                    fill="none"
-                    stroke={palette.robeRim}
-                    strokeWidth={1.3}
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M 266 283 Q 277 286, 288 283 L 288 288 Q 277 291, 266 288 Z"
-                    fill={palette.sashFill}
-                  />
-                  <path
-                    d="M 267 284.2 Q 277 287, 287 284.2"
-                    fill="none"
-                    stroke={palette.sashTrim}
-                    strokeWidth={0.9}
-                  />
-                  <path
-                    d="M 272 252 L 277 262 L 282 252"
-                    fill="none"
-                    stroke={palette.kufiBand}
-                    strokeWidth={1.4}
-                    strokeLinejoin="round"
-                  />
-
-                  <path
-                    d="M 287 259 Q 299 248, 308 234"
-                    fill="none"
-                    stroke="url(#charSkinGrad)"
-                    strokeWidth={5.4}
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M 286 256 L 299 247 L 295 242 L 283 251 Z"
-                    fill="url(#charRobeGrad)"
-                  />
-                  <circle cx={309} cy={232} r={3.9} fill="url(#charSkinGrad)" />
-
-                  <rect x={273.5} y={243} width={7} height={11} rx={3.5} fill="url(#charSkinGrad)" />
-
-                  <g transform="translate(277, 233)">
-                    <circle cx={-12} cy={1} r={2.6} fill={palette.skinShadow} />
-                    <circle cx={12} cy={1} r={2.6} fill={palette.skinBase} />
-                    <circle cx={0} cy={0} r={12.8} fill="url(#charSkinGrad)" />
-                    <ellipse cx={-6.4} cy={2.4} rx={2.5} ry={1.4} fill={palette.cheekTint} />
-                    <ellipse cx={6.4} cy={2.4} rx={2.5} ry={1.4} fill={palette.cheekTint} />
-
-                    <path
-                      d="M -6.2 -1.8 Q -3.8 -5.2, -1.4 -1.8"
-                      fill="none"
-                      stroke={palette.eyeInk}
-                      strokeWidth={1.7}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M 1.4 -1.8 Q 3.8 -5.2, 6.2 -1.8"
-                      fill="none"
-                      stroke={palette.eyeInk}
-                      strokeWidth={1.7}
-                      strokeLinecap="round"
-                    />
-                    <path d="M -5.4 2.4 Q 0 9.0, 5.4 2.4 Z" fill={palette.eyeInk} />
-                    <path
-                      d="M -2.8 5.4 Q 0 7.2, 2.8 5.4"
-                      fill="none"
-                      stroke={palette.cheekTint}
-                      strokeWidth={1.4}
-                    />
-
-                    <path
-                      d="M -12.4 -4.6 C -11.5 -14.8, 11.5 -14.8, 12.4 -4.6 Q 0 -7.2, -12.4 -4.6 Z"
-                      fill="url(#charKufiGrad)"
-                    />
-                    <path
-                      d="M -12.1 -4.8 Q 0 -7.4, 12.1 -4.8"
-                      fill="none"
-                      stroke={palette.kufiBand}
-                      strokeWidth={2.0}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M -5.8 -8.8 L -3 -10.4 L 0 -8.8 L 3 -10.4 L 5.8 -8.8"
-                      fill="none"
-                      stroke={palette.kufiBand}
-                      strokeWidth={0.95}
-                      opacity={0.7}
-                    />
-                  </g>
-                </g>
-              </g>
-            ) : (
-              <g>
-                {/* Grounded Trousers & Sandals */}
-                <path d={posture.backLegPath} fill={palette.trouserShadow} />
-                <path
-                  d={`M ${(posture.backAnkleX - 4).toFixed(1)} ${(posture.backAnkleY + 0.8).toFixed(1)} L ${(posture.backAnkleX + 13).toFixed(1)} ${(posture.backAnkleY + 1.1).toFixed(1)} L ${(posture.backAnkleX + 12.5).toFixed(1)} ${(posture.backAnkleY + 3.2).toFixed(1)} L ${(posture.backAnkleX - 4.2).toFixed(1)} ${(posture.backAnkleY + 3.0).toFixed(1)} Z`}
-                  fill={palette.sandalFill}
-                  opacity={0.82}
-                />
-                <path d={posture.frontLegPath} fill="url(#charTrouserGrad)" />
-                <path
-                  d={`M ${(posture.frontAnkleX - 4).toFixed(1)} ${(posture.frontAnkleY + 0.8).toFixed(1)} L ${(posture.frontAnkleX + 13.5).toFixed(1)} ${(posture.frontAnkleY + 1.0).toFixed(1)} L ${(posture.frontAnkleX + 12.8).toFixed(1)} ${(posture.frontAnkleY + 3.3).toFixed(1)} L ${(posture.frontAnkleX - 4.2).toFixed(1)} ${(posture.frontAnkleY + 3.1).toFixed(1)} Z`}
-                  fill={palette.sandalFill}
-                />
-                <path
-                  d={`M ${(posture.frontAnkleX + 1).toFixed(1)} ${(posture.frontAnkleY - 0.5).toFixed(1)} Q ${(posture.frontAnkleX + 6).toFixed(1)} ${(posture.frontAnkleY + 1.8).toFixed(1)}, ${(posture.frontAnkleX + 8.5).toFixed(1)} ${(posture.frontAnkleY + 0.6).toFixed(1)}`}
-                  fill="none"
-                  stroke={palette.sashTrim}
+          <div className="relative z-10 w-full max-w-[380px] mx-auto px-2">
+            {/* Layer A (z-0): Ground grass ticks + dynamic contact shadows directly under sandals */}
+            <svg
+              viewBox="0 0 420 220"
+              preserveAspectRatio="xMidYMax meet"
+              aria-hidden="true"
+              className="pointer-events-none relative z-0 w-full h-auto max-h-[196px] sm:max-h-[218px] block overflow-visible"
+            >
+              {GROUND_TICKS.map((x, idx) => (
+                <line
+                  key={x}
+                  x1={x}
+                  y1={220}
+                  x2={x + (idx % 2 === 0 ? 2.5 : -2)}
+                  y2={idx % 3 === 0 ? 212 : 214.5}
+                  stroke={palette.groundTick}
                   strokeWidth={1.1}
                   strokeLinecap="round"
                 />
+              ))}
+              {showCelebration && (
+                <ellipse cx={98} cy={220} rx={38} ry={3.4} fill="#000000" opacity={0.16} />
+              )}
+              <ellipse
+                cx={210}
+                cy={220}
+                rx={44}
+                ry={4.2}
+                fill="#000000"
+                opacity={0.24}
+                className={showCelebration ? 'animate-tasbih-shadow-jump' : undefined}
+              />
+            </svg>
 
-                {/* Unified Breathing & Spring-Cushioned Upper Rig (Torso + Bowl + Arms + Head move in harmony) */}
-                <g ref={upperRigRef} className="animate-tasbih-char-breathe">
-                  {auraOpacity > 0 && (
-                    <ellipse
-                      cx={(posture.frontHipX + posture.headX) / 2 - 6}
-                      cy={posture.shoulderY - 4}
-                      rx={68}
-                      ry={54}
-                      fill="url(#serenityAuraGrad)"
-                      opacity={auraOpacity}
-                      className="animate-tasbih-aura-pulse"
-                    />
-                  )}
+            {/* Layer B (z-10): Extracted Muslim Male Character dead-center holding his misbaha */}
+            <div
+              ref={charRigRef}
+              className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 z-10 will-change-transform flex flex-col items-center"
+            >
+              <img
+                src="/assets/characters/male_dhikr.png"
+                alt={isArabic ? 'شخصية الذكر' : 'Dhikr character'}
+                draggable={false}
+                className={`h-[196px] sm:h-[218px] w-auto max-w-none object-contain select-none origin-bottom ${
+                  showCelebration ? 'animate-tasbih-char-jump' : 'animate-tasbih-char-breathe'
+                }`}
+                style={{
+                  filter:
+                    isDark || isGolden
+                      ? 'drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45))'
+                      : 'drop-shadow(0 6px 14px rgba(56, 24, 10, 0.2))',
+                }}
+              />
+            </div>
 
-                  {/* Far Bracing Arm & Sleeve */}
-                  <g>
-                    <path
-                      d={`M ${posture.shadowShoulderX} ${posture.shadowShoulderY + 3} L ${posture.farElbowX} ${posture.farElbowY}`}
-                      fill="none"
-                      stroke="url(#charSleeveShadowGrad)"
-                      strokeWidth={7.4}
-                      strokeLinecap="round"
+            {/* Layer C (z-20): Wooden SINS Box + 100 black pebbles ON the character while counting; drops aside empty on completion */}
+            <svg
+              viewBox="0 0 420 220"
+              preserveAspectRatio="xMidYMax meet"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20 w-full h-full block overflow-visible"
+            >
+              <defs>
+                <radialGradient id="ssObsidianPebble" cx="34%" cy="26%" r="68%">
+                  <stop offset="0%" stopColor="#A6A4B4" />
+                  <stop offset="28%" stopColor="#2A2733" />
+                  <stop offset="100%" stopColor="#060509" />
+                </radialGradient>
+                <linearGradient id="ssBoxGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor={palette.bowlRim} />
+                  <stop offset="28%" stopColor={palette.bowlFill} />
+                  <stop offset="100%" stopColor={palette.bowlShade} />
+                </linearGradient>
+                <radialGradient id="ssDropPearl" cx="34%" cy="28%" r="68%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+                  <stop offset="24%" stopColor={palette.beadTop} />
+                  <stop offset="56%" stopColor={palette.beadMid} />
+                  <stop offset="100%" stopColor={palette.beadBot} />
+                </radialGradient>
+              </defs>
+
+              {showCelebration ? (
+                <g>
+                  {/* Empty wooden box dropped playfully aside onto the sand, revealing his misbaha! */}
+                  <g className="animate-tasbih-box-drop">
+                    <rect
+                      x={-52}
+                      y={-18}
+                      width={104}
+                      height={42}
+                      rx={5}
+                      fill="url(#ssBoxGrad)"
+                      stroke={palette.bowlShade}
+                      strokeWidth={1.6}
                     />
-                    <path
-                      d={`M ${posture.farElbowX} ${posture.farElbowY} L ${posture.farHandX} ${posture.farHandY}`}
-                      fill="none"
-                      stroke={palette.skinShadow}
-                      strokeWidth={4.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <circle
-                      cx={posture.farHandX}
-                      cy={posture.farHandY}
-                      r={3.3}
-                      fill={palette.skinShadow}
-                    />
+                    <line x1={-50} y1={-4} x2={50} y2={-4} stroke={palette.bowlShade} strokeWidth={1} opacity={0.35} />
+                    <line x1={-50} y1={10} x2={50} y2={10} stroke={palette.bowlShade} strokeWidth={1} opacity={0.35} />
+                    <rect x={-55} y={-23} width={110} height={8} rx={3} fill={palette.bowlRim} />
+                    <circle cx={-45} cy={-12} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <circle cx={45} cy={-12} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <circle cx={-45} cy={17} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <circle cx={45} cy={17} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <text
+                      x={0}
+                      y={8}
+                      textAnchor="middle"
+                      fill={palette.bowlText}
+                      fontSize={isArabic ? 13 : 12}
+                      fontWeight={800}
+                      letterSpacing={isArabic ? 0 : 3.6}
+                      opacity={0.9}
+                    >
+                      {isArabic ? 'الذنوب' : 'SINS'}
+                    </text>
                   </g>
 
-                  {/* Sculpted Thobe / Tunic Torso + Sash + Neck */}
-                  <g>
-                    <path
-                      d={`M ${posture.frontHipX - 7} ${posture.frontHipY + 6} Q ${posture.backSpineCtrlX} ${posture.backSpineCtrlY - 1.5}, ${
-                        posture.shoulderX - 4
-                      } ${posture.shoulderY - 4} Q ${posture.shoulderX + 8} ${
-                        posture.shoulderY - 3
-                      }, ${posture.shoulderX + 7} ${posture.shoulderY + 9} Q ${
-                        posture.chestCtrlX
-                      } ${posture.chestCtrlY + 1}, ${posture.frontHipX + 6} ${
-                        posture.frontHipY + 8
-                      } Z`}
-                      fill="url(#charRobeGrad)"
-                    />
-                    <path
-                      d={`M ${posture.frontHipX - 5} ${posture.frontHipY + 3} Q ${posture.backSpineCtrlX + 1} ${posture.backSpineCtrlY}, ${posture.shoulderX - 2} ${posture.shoulderY - 2.5}`}
-                      fill="none"
-                      stroke={palette.robeRim}
-                      strokeWidth={1.4}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M ${posture.sashTopX - 3.5} ${posture.sashTopY - 2.5} L ${posture.sashBotX + 3.5} ${posture.sashBotY + 3.5}`}
-                      fill="none"
-                      stroke={palette.sashFill}
-                      strokeWidth={4.6}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M ${posture.sashTopX - 2.5} ${posture.sashTopY - 1.5} L ${posture.sashBotX + 2.5} ${posture.sashBotY + 2.5}`}
-                      fill="none"
-                      stroke={palette.sashTrim}
-                      strokeWidth={1.0}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M ${posture.shoulderX + 2} ${posture.shoulderY + 1} Q ${posture.shoulderX + 7} ${posture.shoulderY + 3}, ${posture.shoulderX + 6} ${posture.shoulderY + 9}`}
-                      fill="none"
-                      stroke={palette.kufiBand}
-                      strokeWidth={1.3}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M ${posture.neckBaseX} ${posture.neckBaseY} Q ${(posture.neckBaseX + posture.headX) / 2} ${posture.neckBaseY + 1}, ${posture.headX - 6} ${posture.headY}`}
-                      fill="none"
-                      stroke="url(#charSkinGrad)"
-                      strokeWidth={6.4}
-                      strokeLinecap="round"
-                    />
-                  </g>
-
-                  {/* Artisan Bowl + Memoized Live Dark Pebbles */}
-                  <g transform={`translate(0, ${posture.bowlLiftY})`}>
-                    <PebbleMoundLayer
-                      slots={pebbleSlots}
-                      visibleCount={visibleBlackCount}
-                      pebbleStroke={palette.pebbleStroke}
-                    />
+                  {/* Joyful golden sparkles around the jumping character holding his misbaha */}
+                  {[
+                    { x: 146, y: 42, s: 1.0, delay: '0ms' },
+                    { x: 276, y: 38, s: 0.95, delay: '180ms' },
+                    { x: 210, y: -4, s: 1.18, delay: '320ms' },
+                    { x: 162, y: 112, s: 0.85, delay: '440ms' },
+                    { x: 260, y: 116, s: 0.85, delay: '520ms' },
+                  ].map((star, idx) => (
+                    <g key={idx} transform={`translate(${star.x}, ${star.y}) scale(${star.s})`}>
+                      <path
+                        d="M 0 -7 L 1.8 -1.8 L 7 0 L 1.8 1.8 L 0 7 L -1.8 1.8 L -7 0 L -1.8 -1.8 Z"
+                        fill={palette.accentInk}
+                        className="animate-tasbih-sparkle"
+                        style={{ animationDelay: star.delay }}
+                      />
+                    </g>
+                  ))}
+                </g>
+              ) : (
+                <g>
+                  {/* Glossy black pebble dome sitting cleanly on top of the box below his beard */}
+                  <g transform={PEBBLE_DOME_TRANSFORM}>
+                    {pebbleSlots.slice(0, visibleBlackCount).map((p, idx) => (
+                      <circle
+                        key={idx}
+                        cx={p.cx}
+                        cy={p.cy}
+                        r={p.r}
+                        fill="url(#ssObsidianPebble)"
+                        stroke="rgba(255,255,255,0.08)"
+                        strokeWidth={0.45}
+                      />
+                    ))}
 
                     {popEffects.map((pop) => (
                       <g key={pop.id}>
                         <circle
                           cx={pop.cx}
                           cy={pop.cy}
-                          r={pop.r * 1.4}
+                          r={pop.r * 1.45}
                           fill="none"
-                          stroke={palette.impactColor}
-                          strokeWidth={1.8}
+                          stroke={palette.accentInk}
+                          strokeWidth={2}
                           className="animate-tasbih-impact-ring"
                         />
                         <circle
                           cx={pop.cx}
                           cy={pop.cy}
                           r={pop.r}
-                          fill="url(#obsidianPebble)"
+                          fill="url(#ssObsidianPebble)"
                           className="animate-tasbih-pebble-vanish"
                         />
                       </g>
                     ))}
-
-                    <path
-                      d="M 128 265 C 128 290, 292 290, 292 265 Z"
-                      fill="url(#bowlBodyGrad)"
-                    />
-                    <path
-                      d="M 140 272 Q 210 280, 280 272"
-                      fill="none"
-                      stroke={palette.bowlPattern}
-                      strokeWidth={1.5}
-                      strokeDasharray="4 4"
-                    />
-                    <ellipse cx={210} cy={265} rx={82} ry={4.6} fill="url(#bowlRimGrad)" />
-                    <path
-                      d="M 136 264.6 Q 210 261.2, 284 264.6"
-                      fill="none"
-                      stroke={palette.robeRim}
-                      strokeWidth={1.0}
-                      opacity={0.48}
-                    />
                   </g>
 
-                  {/* Near Sculpted Sleeve, Forearm & Gripping Hand */}
-                  <g>
-                    <path
-                      d={`M ${posture.shoulderX - 1} ${posture.shoulderY + 2} L ${posture.elbowX} ${posture.elbowY}`}
-                      fill="none"
-                      stroke="url(#charRobeGrad)"
-                      strokeWidth={8.4}
-                      strokeLinecap="round"
+                  {/* Sculpted wooden crate/box carried ON the character over his hands & misbaha */}
+                  <g transform="translate(210, 146)">
+                    {/* Subtle shadow cast onto his white thobe underneath */}
+                    <rect x={-50} y={24} width={100} height={7} rx={3.5} fill="#000000" opacity={0.14} />
+                    <rect
+                      x={-52}
+                      y={-18}
+                      width={104}
+                      height={42}
+                      rx={5}
+                      fill="url(#ssBoxGrad)"
+                      stroke={palette.bowlShade}
+                      strokeWidth={1.6}
                     />
-                    <circle
-                      cx={posture.elbowX}
-                      cy={posture.elbowY}
-                      r={4.2}
-                      fill={palette.kufiShadow}
-                    />
-                    <path
-                      d={`M ${posture.elbowX} ${posture.elbowY} L ${posture.handX} ${posture.handY}`}
-                      fill="none"
-                      stroke="url(#charSkinGrad)"
-                      strokeWidth={5.2}
-                      strokeLinecap="round"
-                    />
-                    <ellipse
-                      cx={posture.handX - 1}
-                      cy={posture.handY - 1}
-                      rx={4.8}
-                      ry={3.5}
-                      transform={`rotate(-18, ${posture.handX - 1}, ${posture.handY - 1})`}
-                      fill="url(#charSkinGrad)"
-                    />
-                    <circle
-                      cx={posture.handX - 4.5}
-                      cy={posture.handY - 3.6}
-                      r={1.7}
-                      fill={palette.skinHighlight}
-                    />
-                  </g>
-
-                  {/* Expressive Character Head, Kufi Cap & Natural Blinking Eyes */}
-                  <g
-                    transform={`translate(${posture.headX}, ${posture.headY}) rotate(${
-                      10 - posture.progress * 8
-                    })`}
-                  >
-                    <circle cx={-11.2} cy={1.4} r={2.5} fill={palette.skinShadow} />
-                    <circle cx={0} cy={0} r={12.4} fill="url(#charSkinGrad)" />
-                    {posture.progress >= 0.45 && (
-                      <ellipse cx={4.8} cy={2.2} rx={2.5} ry={1.4} fill={palette.cheekTint} />
-                    )}
-
-                    {posture.progress < 0.35 && (
-                      <path
-                        d="M -7.5 -5.0 C -7.5 -5.0, -9.4 -1.4, -7.5 -0.2 C -5.6 -1.4, -7.5 -5.0, -7.5 -5.0 Z"
-                        fill={palette.sweatFill}
-                        opacity={0.9}
-                      />
-                    )}
-
-                    {posture.progress < 0.45 && (
-                      <>
-                        <line
-                          x1={-5.4}
-                          y1={-5.4}
-                          x2={-1.6}
-                          y2={-4.1}
-                          stroke={palette.eyeInk}
-                          strokeWidth={1.35}
-                          strokeLinecap="round"
-                        />
-                        <line
-                          x1={5.8}
-                          y1={-5.4}
-                          x2={1.8}
-                          y2={-4.1}
-                          stroke={palette.eyeInk}
-                          strokeWidth={1.35}
-                          strokeLinecap="round"
-                        />
-                      </>
-                    )}
-
-                    {posture.progress >= 0.85 ? (
-                      <>
-                        <path
-                          d="M -5.4 -1.5 Q -3.4 -4.2, -1.4 -1.5"
-                          fill="none"
-                          stroke={palette.eyeInk}
-                          strokeWidth={1.55}
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M 1.4 -1.5 Q 3.4 -4.2, 5.4 -1.5"
-                          fill="none"
-                          stroke={palette.eyeInk}
-                          strokeWidth={1.55}
-                          strokeLinecap="round"
-                        />
-                      </>
-                    ) : (
-                      <g className="animate-tasbih-eye-blink">
-                        <circle cx={-3.2} cy={-2.0} r={1.65} fill={palette.eyeInk} />
-                        <circle cx={3.6} cy={-2.0} r={1.65} fill={palette.eyeInk} />
-                        <circle cx={-2.7} cy={-2.5} r={0.55} fill="#FFFFFF" />
-                        <circle cx={4.1} cy={-2.5} r={0.55} fill="#FFFFFF" />
-                      </g>
-                    )}
-
-                    {posture.progress >= 0.72 ? (
-                      <path
-                        d="M -3.6 2.5 Q 0.4 6.2, 4.4 2.5"
-                        fill="none"
-                        stroke={palette.eyeInk}
-                        strokeWidth={1.65}
-                        strokeLinecap="round"
-                      />
-                    ) : posture.progress >= 0.4 ? (
-                      <path
-                        d="M -3.0 3.6 Q 0.4 4.1, 3.8 3.5"
-                        fill="none"
-                        stroke={palette.eyeInk}
-                        strokeWidth={1.6}
-                        strokeLinecap="round"
-                      />
-                    ) : (
-                      <path
-                        d="M -3.2 5.2 Q 0.4 1.8, 4.0 5.2"
-                        fill="none"
-                        stroke={palette.eyeInk}
-                        strokeWidth={1.6}
-                        strokeLinecap="round"
-                      />
-                    )}
-
-                    <path
-                      d="M -12.0 -4.8 C -11.2 -14.6, 11.2 -14.6, 12.0 -4.8 Q 0 -7.2, -12.0 -4.8 Z"
-                      fill="url(#charKufiGrad)"
-                    />
-                    <path
-                      d="M -11.7 -5.0 Q 0 -7.4, 11.7 -5.0"
-                      fill="none"
-                      stroke={palette.kufiBand}
-                      strokeWidth={1.9}
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M -5.8 -8.8 L -2.9 -10.3 L 0 -8.8 L 2.9 -10.3 L 5.8 -8.8"
-                      fill="none"
-                      stroke={palette.kufiBand}
-                      strokeWidth={0.9}
-                      opacity={0.7}
-                    />
+                    <line x1={-50} y1={-4} x2={50} y2={-4} stroke={palette.bowlShade} strokeWidth={1} opacity={0.35} />
+                    <line x1={-50} y1={10} x2={50} y2={10} stroke={palette.bowlShade} strokeWidth={1} opacity={0.35} />
+                    {/* Beveled top rim */}
+                    <rect x={-55} y={-23} width={110} height={8} rx={3} fill={palette.bowlRim} />
+                    {/* Corner nails */}
+                    <circle cx={-45} cy={-12} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <circle cx={45} cy={-12} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <circle cx={-45} cy={17} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <circle cx={45} cy={17} r={1.8} fill={palette.bowlShade} opacity={0.55} />
+                    <text
+                      x={0}
+                      y={8}
+                      textAnchor="middle"
+                      fill={palette.bowlText}
+                      fontSize={isArabic ? 13 : 12}
+                      fontWeight={800}
+                      letterSpacing={isArabic ? 0 : 3.6}
+                      opacity={0.96}
+                    >
+                      {isArabic ? 'الذنوب' : 'SINS'}
+                    </text>
                   </g>
                 </g>
-              </g>
+              )}
+
+          {/* Falling coral pearl beads dropping smoothly into the pebble dome */}
+          {fallingBeads.map((bead) => (
+            <g
+              key={bead.id}
+              ref={(el) => {
+                beadNodeRefs.current.set(bead.id, el);
+              }}
+              opacity={0}
+            >
+              <circle cx={0} cy={0} r={9.2} fill="url(#ssDropPearl)" />
+            </g>
+          ))}
+        </svg>
+          </div>
+        </div>
+
+        {/* Continuous Front Sand Floor spanning edge-to-edge flush beneath the feet seam */}
+        <div className="relative w-full -mt-px">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-screen lg:left-auto lg:translate-x-0 lg:start-0 lg:w-[156%] z-0"
+            style={{
+              backgroundColor: palette.duneFront,
+              borderTop: `1px solid ${palette.groundLine}`,
+            }}
+          />
+
+          <div className="relative z-10 w-full max-w-[360px] mx-auto px-2 pt-2.5 pb-[72px] md:pb-4 flex flex-col items-center">
+            {/* Quiet 'road to jannah' signature caption matching screenshot */}
+            <p
+              aria-hidden="true"
+              className="pointer-events-none text-center text-[9.5px] font-bold tracking-[0.32em] lowercase"
+              style={{ color: palette.footerText }}
+            >
+              road to jannah
+            </p>
+
+        {/* Ultra-discreet minimal utility row tucked neatly beneath caption (zero interference with scene) */}
+        {(onSelectTargetCount || onToggleVibration || onDecrement || onReset) && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+            className="mt-1.5 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full border backdrop-blur-sm"
+            style={{ backgroundColor: palette.dockBg, borderColor: palette.dockBorder }}
+          >
+            {onSelectTargetCount &&
+              TARGET_PRESETS.map((preset) => {
+                const active = safeTarget === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => onSelectTargetCount(preset)}
+                    aria-pressed={active}
+                    className="min-w-[26px] h-[24px] px-1.5 rounded-full text-[10px] font-bold tabular-nums transition-colors cursor-pointer"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: palette.counterRingFill,
+                            color: isGolden || isDark ? '#0B0A07' : '#FFFDF9',
+                          }
+                        : { color: palette.pillText }
+                    }
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+
+            {(onToggleVibration || onDecrement || onReset) && (
+              <span
+                aria-hidden="true"
+                className="w-px h-3 mx-0.5 opacity-25"
+                style={{ backgroundColor: palette.pillText }}
+              />
             )}
 
-            {/* 4. Falling Pearl Beads from Misbaha Cord Tip into Bowl (DOM-driven 60fps, zero React re-renders) */}
-            {fallingBeads.map((bead) => (
-              <g key={bead.id} aria-hidden="true">
-                <g
-                  ref={(el) => {
-                    const entry = beadNodeRefs.current.get(bead.id) ?? {
-                      main: null,
-                      trail: null,
-                    };
-                    entry.trail = el;
-                    beadNodeRefs.current.set(bead.id, entry);
-                  }}
-                  opacity={0}
-                >
-                  <circle cx={0} cy={0} r={4.0} fill={palette.beadMid} />
-                </g>
-                <g
-                  ref={(el) => {
-                    const entry = beadNodeRefs.current.get(bead.id) ?? {
-                      main: null,
-                      trail: null,
-                    };
-                    entry.main = el;
-                    beadNodeRefs.current.set(bead.id, entry);
-                  }}
-                  opacity={0}
-                >
-                  <circle cx={0} cy={0} r={8.2} fill="url(#rosaryBeadGrad)" />
-                </g>
-              </g>
-            ))}
-          </svg>
+            {onToggleVibration && (
+              <button
+                type="button"
+                onClick={onToggleVibration}
+                className="w-[26px] h-[24px] rounded-full inline-flex items-center justify-center cursor-pointer"
+                style={{ color: vibrationEnabled ? palette.accentInk : palette.pillText, opacity: vibrationEnabled ? 1 : 0.5 }}
+                aria-label={isArabic ? 'الاهتزاز' : 'Vibration'}
+                title={isArabic ? 'الاهتزاز' : 'Vibration'}
+              >
+                {vibrationEnabled ? <Vibrate size={13} /> : <VibrateOff size={13} />}
+              </button>
+            )}
+
+            {onDecrement && (
+              <button
+                type="button"
+                onClick={onDecrement}
+                disabled={dhikr.count <= 0}
+                className="w-[26px] h-[24px] rounded-full inline-flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                style={{ color: palette.heroInk }}
+                aria-label={isArabic ? 'تراجع' : 'Undo'}
+                title={isArabic ? 'تراجع' : 'Undo'}
+              >
+                <Minus size={13} />
+              </button>
+            )}
+
+            {onReset && (
+              <button
+                type="button"
+                onClick={onReset}
+                disabled={dhikr.count <= 0}
+                className="w-[26px] h-[24px] rounded-full inline-flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                style={{ color: palette.heroInk }}
+                aria-label={isArabic ? 'تصفير' : 'Reset'}
+                title={isArabic ? 'تصفير' : 'Reset'}
+              >
+                <RotateCcw size={12} />
+              </button>
+            )}
+          </div>
+        )}
+          </div>
         </div>
       </div>
     </div>

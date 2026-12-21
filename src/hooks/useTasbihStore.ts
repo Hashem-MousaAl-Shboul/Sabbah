@@ -3,6 +3,8 @@ import type { Dhikr } from '@/types';
 import type { TasbihSoundId } from '@/utils/soundService';
 import type { HapticIntensity } from '@/utils/hapticService';
 import type { BackgroundThemeKey } from '@/theme/themeTokens';
+import type { TasbihCharacterId } from '@/constants/tasbihCharacters';
+import type { ExitDhikrPhraseId } from '@/utils/exitDhikrService';
 
 export interface DailyStats {
   date: string;
@@ -12,9 +14,11 @@ export interface DailyStats {
 
 export interface AppSettings {
   theme: 'light' | 'dark' | 'golden';
+  followSystemTheme?: boolean;
   colorTheme: 'gold' | 'blue' | 'green' | 'purple' | 'teal' | 'rose';
   backgroundTheme: BackgroundThemeKey;
   customBackgroundUri?: string;
+  tasbihCharacterId?: TasbihCharacterId;
   language: string;
   sound: boolean;
   tapSoundId: TasbihSoundId;
@@ -34,6 +38,8 @@ export interface AppSettings {
   showTranslation: boolean;
   ttsSpeed: number;
   dailyGoal: number;
+  exitDhikrEnabled?: boolean;
+  exitDhikrPhraseId?: ExitDhikrPhraseId;
 }
 
 export interface TasbihContextValue {

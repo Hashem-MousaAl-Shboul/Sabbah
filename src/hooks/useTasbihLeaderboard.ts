@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
-  signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -22,10 +21,16 @@ import {
 import {
   auth,
   db,
-  googleProvider,
+  ensureFirestoreReachable,
+  getGoogleAuthErrorMessage,
   handleFirestoreError,
+  isFirestoreNetworkPaused,
+  isGooglePopupDismissed,
+  markFirestoreReachable,
   OperationType,
+  pauseFirestoreNetwork,
   reportFirestoreError,
+  signInWithGooglePopup,
 } from '@/lib/firebase';
 import { getLocalDateKey } from '@/utils/notificationService';
 import { storage } from '@/utils/storage';
@@ -130,9 +135,22 @@ export function useTasbihLeaderboard({
       limit(200)
     );
 
+    let serverConfirmed = false;
+    const serverWatchdog = window.setTimeout(() => {
+      if (!serverConfirmed) {
+        pauseFirestoreNetwork();
+        setIsLoading(false);
+      }
+    }, 5_500);
+
     const unsub = onSnapshot(
       leaderboardQuery,
       (snapshot) => {
+        if (!snapshot.metadata.fromCache) {
+          serverConfirmed = true;
+          window.clearTimeout(serverWatchdog);
+          markFirestoreReachable();
+        }
         const list: LeaderboardEntry[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
@@ -167,13 +185,17 @@ export function useTasbihLeaderboard({
         setErrorMessage(null);
       },
       (err) => {
+        window.clearTimeout(serverWatchdog);
         setIsLoading(false);
         setErrorMessage('تعذر تحميل لوحة المتصدرين حالياً');
         reportFirestoreError(err, OperationType.LIST, COLLECTION_PATH);
       }
     );
 
-    return () => unsub();
+    return () => {
+      window.clearTimeout(serverWatchdog);
+      unsub();
+    };
   }, [authReady, user]);
 
   const myEntry = useMemo(() => {
@@ -210,6 +232,10 @@ export function useTasbihLeaderboard({
       setErrorMessage(null);
 
       try {
+        const reachable = await ensureFirestoreReachable();
+        if (!reachable) {
+          throw new Error('Firestore backend is currently offline');
+        }
         let exists = Boolean(myEntry);
         let remoteTotal = myEntry?.totalCount ?? 0;
         if (!myEntry) {
@@ -283,10 +309,12 @@ export function useTasbihLeaderboard({
   // Debounced background sync while signed in and participating on the leaderboard
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified || !hasSnapshotLoaded) return;
+    if (isFirestoreNetworkPaused()) return;
     const sig = `${user.uid}|${totalCount}|${todayCount}|${todayDate}|${streak}`;
     if (lastSyncedSignatureRef.current.startsWith(sig)) return;
 
     const timer = window.setTimeout(() => {
+      if (isFirestoreNetworkPaused()) return;
       void syncScore().catch(() => {
         // Structured error already logged by handleFirestoreError
       });
@@ -334,6 +362,10 @@ export function useTasbihLeaderboard({
     const docRef = doc(db, COLLECTION_PATH, currentUser.uid);
     setIsSyncing(true);
     try {
+      const reachable = await ensureFirestoreReachable();
+      if (!reachable) {
+        throw new Error('Firestore backend is currently offline');
+      }
       await deleteDoc(docRef);
       lastSyncedSignatureRef.current = '';
     } catch (err) {
@@ -343,26 +375,25 @@ export function useTasbihLeaderboard({
     }
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     setIsSigningIn(true);
     setErrorMessage(null);
     try {
-      googleProvider.setCustomParameters({ prompt: 'select_account' });
-      await signInWithPopup(auth, googleProvider);
+      await signInWithGooglePopup();
+      return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
-        return;
+      if (isGooglePopupDismissed(err)) {
+        return false;
       }
-      setErrorMessage('تعذر تسجيل الدخول عبر Google، يرجى المحاولة مرة أخرى');
+      setErrorMessage(getGoogleAuthErrorMessage(err, true));
       throw err;
     } finally {
       setIsSigningIn(false);
     }
   }, []);
 
-  const switchGoogleAccount = useCallback(async () => {
-    await signInWithGoogle();
+  const switchGoogleAccount = useCallback(async (): Promise<boolean> => {
+    return signInWithGoogle();
   }, [signInWithGoogle]);
 
   const signOutUser = useCallback(async () => {

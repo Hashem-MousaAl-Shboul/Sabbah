@@ -2,6 +2,16 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  html {
+    font-size: 12.5px;
+  }
+
+  @media (max-width: 480px) {
+    html {
+      font-size: 12px;
+    }
+  }
+
   html,
   body,
   #root {
@@ -9,6 +19,7 @@
     margin: 0;
     padding: 0;
     overflow-x: clip;
+    background-color: #141825;
     font-family: 'Tajawal', 'Noto Naskh Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -252,6 +263,134 @@
   animation: tasbih-aura-pulse 3.0s ease-in-out infinite;
 }
 
+@keyframes tasbih-star-twinkle {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes tasbih-cloud-drift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+.animate-tasbih-star-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: tasbih-star-twinkle 4.2s ease-in-out infinite;
+}
+
+.animate-tasbih-cloud-drift {
+  will-change: transform;
+  animation: tasbih-cloud-drift 12s ease-in-out infinite;
+}
+
+@keyframes screen-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-screen-enter {
+  animation: screen-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes tasbih-char-jump {
+  0%, 100% {
+    transform: translateY(0px) scaleX(1) scaleY(1);
+  }
+  12% {
+    transform: translateY(3px) scaleX(1.06) scaleY(0.93);
+  }
+  38% {
+    transform: translateY(-28px) scaleX(0.95) scaleY(1.06);
+  }
+  58% {
+    transform: translateY(-16px) scaleX(0.98) scaleY(1.02);
+  }
+  78% {
+    transform: translateY(3px) scaleX(1.05) scaleY(0.94);
+  }
+  88% {
+    transform: translateY(-4px) scaleX(0.99) scaleY(1.01);
+  }
+}
+
+@keyframes tasbih-shadow-jump {
+  0%, 100% {
+    transform: scaleX(1);
+    opacity: 0.24;
+  }
+  12% {
+    transform: scaleX(1.08);
+    opacity: 0.28;
+  }
+  38% {
+    transform: scaleX(0.58);
+    opacity: 0.09;
+  }
+  58% {
+    transform: scaleX(0.72);
+    opacity: 0.13;
+  }
+  78% {
+    transform: scaleX(1.07);
+    opacity: 0.26;
+  }
+}
+
+@keyframes tasbih-box-drop {
+  0% {
+    transform: translate(210px, 145px) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(138px, 178px) scale(0.84) rotate(-14deg);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(96px, 208px) scale(0.74) rotate(-4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(98px, 205px) scale(0.74) rotate(-7deg);
+    opacity: 1;
+  }
+}
+
+.animate-tasbih-char-jump {
+  transform-origin: bottom center;
+  will-change: transform;
+  animation: tasbih-char-jump 1.05s cubic-bezier(0.28, 0.84, 0.42, 1) infinite;
+}
+
+.animate-tasbih-shadow-jump {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: tasbih-shadow-jump 1.05s cubic-bezier(0.28, 0.84, 0.42, 1) infinite;
+}
+
+.animate-tasbih-box-drop {
+  will-change: transform;
+  animation: tasbih-box-drop 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-tasbih-joy-bounce,
   .animate-tasbih-shadow-breathe,
@@ -261,8 +400,14 @@
   .animate-tasbih-impact-ring,
   .animate-eq-bar,
   .animate-tasbih-char-breathe,
+  .animate-tasbih-char-jump,
+  .animate-tasbih-shadow-jump,
+  .animate-tasbih-box-drop,
   .animate-tasbih-eye-blink,
-  .animate-tasbih-aura-pulse {
+  .animate-tasbih-aura-pulse,
+  .animate-tasbih-star-twinkle,
+  .animate-tasbih-cloud-drift,
+  .animate-screen-enter {
     animation: none !important;
   }
 }

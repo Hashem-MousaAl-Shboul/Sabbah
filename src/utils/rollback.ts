@@ -4,6 +4,8 @@ import type { Dhikr } from '@/types';
 import { storage } from '@/utils/storage';
 import { recordEvent } from '@/utils/observability';
 import { isValidTasbihSoundId } from '@/utils/soundService';
+import { isValidTasbihCharacterId } from '@/constants/tasbihCharacters';
+import { isValidExitDhikrPhraseId } from '@/utils/exitDhikrService';
 
 export const ROLLBACK_SNAPSHOTS_KEY = 'sabbah_rollback_snapshots_v1';
 export const MAX_ROLLBACK_SNAPSHOTS = 5;
@@ -121,11 +123,17 @@ export function sanitizeSettingsPartial(raw: unknown): Partial<AppSettings> {
   if (typeof src.theme === 'string' && VALID_THEMES.has(src.theme)) {
     out.theme = src.theme as AppSettings['theme'];
   }
+  if (typeof src.followSystemTheme === 'boolean') {
+    out.followSystemTheme = src.followSystemTheme;
+  }
   if (typeof src.colorTheme === 'string' && VALID_COLOR_THEMES.has(src.colorTheme)) {
     out.colorTheme = src.colorTheme as AppSettings['colorTheme'];
   }
   if (typeof src.backgroundTheme === 'string' && src.backgroundTheme.length <= 64) {
     out.backgroundTheme = src.backgroundTheme as AppSettings['backgroundTheme'];
+  }
+  if (isValidTasbihCharacterId(src.tasbihCharacterId)) {
+    out.tasbihCharacterId = src.tasbihCharacterId;
   }
   if (typeof src.language === 'string' && src.language.length >= 2 && src.language.length <= 10) {
     out.language = src.language;
@@ -175,6 +183,12 @@ export function sanitizeSettingsPartial(raw: unknown): Partial<AppSettings> {
   }
   if (typeof src.dailyGoal === 'number' && Number.isFinite(src.dailyGoal)) {
     out.dailyGoal = Math.max(1, Math.min(100_000, Math.round(src.dailyGoal)));
+  }
+  if (typeof src.exitDhikrEnabled === 'boolean') {
+    out.exitDhikrEnabled = src.exitDhikrEnabled;
+  }
+  if (isValidExitDhikrPhraseId(src.exitDhikrPhraseId)) {
+    out.exitDhikrPhraseId = src.exitDhikrPhraseId;
   }
 
   return out;

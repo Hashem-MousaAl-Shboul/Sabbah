@@ -9,7 +9,7 @@ export const Colors = {
   white: '#FFFFFF',
   black: '#101712',
   dark: {
-    background: '#1B1F2E',
+    background: '#141825',
     surface: '#232838',
     card: '#232838',
     text: '#FFFFFF',
@@ -18,11 +18,11 @@ export const Colors = {
     tabBar: '#171C29',
   },
   light: {
-    background: '#F7F4EE',
+    background: '#FFF8F0',
     surface: '#FFFFFF',
     text: '#173B2D',
     textSecondary: '#5D6F66',
-    border: '#D9E1DC',
+    border: '#E5DDD1',
     tabBar: '#FFFDF9',
   },
   golden: {

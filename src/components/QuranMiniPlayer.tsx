@@ -52,16 +52,16 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
       : '#D9E1DC';
 
   return (
-    <div className="fixed bottom-[86px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-[560px]">
+    <div className="fixed bottom-[58px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-18px)] max-w-[390px]">
       <div
-        className="rounded-[22px] surface-card border overflow-hidden backdrop-blur-md"
+        className="rounded-[15px] surface-card border overflow-hidden backdrop-blur-md"
         style={{
           backgroundColor: bg,
           borderColor: borderCol,
         }}
       >
         {/* Top thin progress bar */}
-        <div className="w-full h-1 bg-black/15">
+        <div className="w-full h-0.5 bg-black/15">
           <div
             className="h-full transition-all duration-300"
             style={{
@@ -71,31 +71,31 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
           />
         </div>
 
-        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onOpenReader(currentSurah)}
-            className="flex items-center gap-2.5 flex-1 min-w-0 text-start cursor-pointer"
+            className="flex items-center gap-2 flex-1 min-w-0 text-start cursor-pointer"
           >
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: isGolden
                   ? 'rgba(245, 196, 81, 0.22)'
                   : 'rgba(212, 168, 83, 0.2)',
               }}
             >
-              <BookOpenText size={18} strokeWidth={2.1} color={isGolden ? '#FFD166' : '#D4A853'} />
+              <BookOpenText size={15} strokeWidth={2.1} color={isGolden ? '#FFD166' : '#D4A853'} />
             </div>
             <div className="min-w-0">
               <p
-                className="text-sm font-bold truncate"
+                className="text-xs font-bold truncate"
                 style={{ color: isGolden ? '#FFF7DF' : isDark ? '#FFFFFF' : '#1B4332' }}
               >
                 {t('surah')} {surah?.name ?? currentSurah}
               </p>
               <p
-                className="text-[11px] truncate tabular-nums"
+                className="text-[10px] truncate tabular-nums"
                 style={{ color: isGolden ? '#F5C451' : isDark ? '#DCEBE4' : '#5D6F66' }}
               >
                 {RECITER_NAMES[selectedReciter]}
@@ -106,11 +106,11 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={togglePlayPause}
-              className="w-10 h-10 rounded-xl flex items-center justify-center hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:opacity-90 active:scale-95 transition-all cursor-pointer"
               style={{
                 backgroundColor: isGolden ? '#FFD166' : '#D4A853',
                 color: isGolden ? '#0B0A07' : '#173B2D',
@@ -118,21 +118,21 @@ export function QuranMiniPlayer({ onOpenReader }: QuranMiniPlayerProps) {
               aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
             >
               {isLoading ? (
-                <Loader2 size={17} strokeWidth={2.2} className="animate-spin" />
+                <Loader2 size={15} strokeWidth={2.2} className="animate-spin" />
               ) : isPlaying ? (
-                <Pause size={17} fill="currentColor" strokeWidth={1.8} />
+                <Pause size={15} fill="currentColor" strokeWidth={1.8} />
               ) : (
-                <Play size={17} fill="currentColor" strokeWidth={1.8} className="ms-0.5" />
+                <Play size={15} fill="currentColor" strokeWidth={1.8} className="ms-0.5" />
               )}
             </button>
             <button
               type="button"
               onClick={stop}
-              className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
               style={{ color: isGolden ? '#F5C451' : isDark ? '#FFFFFF' : '#5D6F66' }}
               aria-label={t('closePlayer') || 'إغلاق المشغل'}
             >
-              <X size={17} strokeWidth={2.1} />
+              <X size={15} strokeWidth={2.1} />
             </button>
           </div>
         </div>

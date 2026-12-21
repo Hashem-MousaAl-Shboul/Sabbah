@@ -25,6 +25,7 @@ interface TasbihFocusAudioBarProps {
   activeDhikrTransliteration?: string;
   isArabic: boolean;
   vibrationEnabled: boolean;
+  fullWidth?: boolean;
 }
 
 export function TasbihFocusAudioBar({
@@ -32,6 +33,7 @@ export function TasbihFocusAudioBar({
   activeDhikrTransliteration,
   isArabic,
   vibrationEnabled,
+  fullWidth = false,
 }: TasbihFocusAudioBarProps) {
   const theme = useTheme();
   const isGolden = theme.isGolden;
@@ -139,11 +141,17 @@ export function TasbihFocusAudioBar({
   };
 
   return (
-    <div className="w-full max-w-[520px] mx-auto px-3.5 sm:px-4 relative z-20">
+    <div
+      className={
+        fullWidth
+          ? 'w-full relative z-20'
+          : 'w-full max-w-[360px] mx-auto px-2.5 sm:px-3 relative z-20'
+      }
+    >
       {/* Expandable Relaxing Chant Controls Popover */}
       {isExpanded && (
         <div
-          className="mb-2 rounded-2xl border backdrop-blur-xl p-3.5 shadow-xl surface-card"
+          className="mb-1.5 rounded-xl border backdrop-blur-xl p-3 shadow-xl surface-card"
           style={surfaceStyle}
         >
           <div className="flex items-center justify-between gap-2 mb-3">
@@ -327,17 +335,17 @@ export function TasbihFocusAudioBar({
 
       {/* Slim Single-Row Focus Audio Strip above the Utility Bar */}
       <div
-        className="mb-1.5 rounded-2xl border backdrop-blur-xl px-2.5 py-1 flex items-center justify-between gap-2 surface-card"
+        className="mb-1 rounded-xl border backdrop-blur-xl px-2 py-0.5 flex items-center justify-between gap-1.5 surface-card"
         style={surfaceStyle}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => {
               triggerHaptic();
               tasbihLoopService.toggle();
             }}
-            className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-lg flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0"
             style={
               loopState.isPlaying
                 ? { backgroundColor: accentBg, color: accentText }
@@ -398,7 +406,7 @@ export function TasbihFocusAudioBar({
             triggerHaptic();
             setIsExpanded((prev) => !prev);
           }}
-          className="h-9 px-2.5 rounded-xl border flex items-center gap-1 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+          className="h-7 px-2 rounded-lg border flex items-center gap-1 text-[10px] font-bold transition-colors cursor-pointer shrink-0"
           style={{
             backgroundColor: isExpanded ? subtleBtnBg : 'transparent',
             borderColor: subtleBorder,

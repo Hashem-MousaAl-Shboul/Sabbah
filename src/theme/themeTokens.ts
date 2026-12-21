@@ -60,7 +60,7 @@ export const BACKGROUND_THEMES: Record<
   default: {
     key: 'default',
     nameKey: 'defaultBackground',
-    colors: ['#F7F4EE', '#EFE9DD'],
+    colors: ['#FFF8F0', '#FFF8F0'],
   },
   gold: {
     key: 'gold',
@@ -110,7 +110,7 @@ export const BACKGROUND_THEMES: Record<
   custom: {
     key: 'custom',
     nameKey: 'customImage',
-    colors: ['#F7F4EE', '#EFE9DD'],
+    colors: ['#FFF8F0', '#FFF8F0'],
   },
 };
 

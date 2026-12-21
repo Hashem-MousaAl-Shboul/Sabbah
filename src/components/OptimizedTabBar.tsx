@@ -12,8 +12,10 @@ import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
 import { useAdhanStore } from '@/hooks/useAdhanStore';
 import { hapticService } from '@/utils/hapticService';
+import { ensureHttpsUrl } from '@/utils/httpsUtils';
+import type { TabRoute } from '@/providers/screenRouterContext';
 
-export type TabRoute = 'tasbih' | 'adhan' | 'qibla' | 'quran' | 'adhkar' | 'settings';
+export type { TabRoute };
 
 function MinaretIcon({
   size = 22,
@@ -36,21 +38,16 @@ function MinaretIcon({
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {/* Finial spire */}
       <path d="M12 2v2.3" />
-      {/* Minaret dome */}
       <path d="M9.2 8.5c0-2.1 1.25-3.6 2.8-4.2 1.55.6 2.8 2.1 2.8 4.2" />
-      {/* Upper balcony & lantern tier */}
       <path d="M8.2 8.5h7.6" />
       <path d="M9.5 8.5v2.7" />
       <path d="M14.5 8.5v2.7" />
       <path d="M7.5 11.2h9" />
-      {/* Middle shaft & second balcony */}
       <path d="M9.5 11.2V15" />
       <path d="M14.5 11.2V15" />
       <path d="M12 12.6v1.2" />
       <path d="M8.2 15h7.6" />
-      {/* Lower tower body, arch & base */}
       <path d="M8.8 15v6.5" />
       <path d="M15.2 15v6.5" />
       <path d="M10.8 21.5v-3c0-.75.55-1.3 1.2-1.3s1.2.55 1.2 1.3v3" />
@@ -76,11 +73,12 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
   const { currentSurah, isPlaying } = useQuranAudio();
   const { isAdhanPlaying } = useAdhanStore();
   const [photoFailed, setPhotoFailed] = useState(false);
+  const safeProfilePhotoUrl = ensureHttpsUrl(profilePhotoURL);
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
 
   useEffect(() => {
     setPhotoFailed(false);
-  }, [profilePhotoURL]);
+  }, [safeProfilePhotoUrl]);
 
   const tabs: {
     id: TabRoute;
@@ -100,42 +98,32 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
     tabs.findIndex((tab) => tab.id === activeTab)
   );
 
-  const isGolden = theme.isGolden;
   const isDark = theme.mode === 'dark';
 
-  const barBg = isGolden
-    ? 'rgba(14, 11, 5, 0.95)'
-    : isDark
-      ? 'rgba(17, 22, 36, 0.93)'
-      : 'rgba(255, 253, 249, 0.95)';
+  const dockBg = isDark
+    ? 'rgba(22, 27, 43, 0.92)'
+    : 'rgba(255, 252, 247, 0.94)';
 
-  const barBorder = isGolden
-    ? 'rgba(245, 196, 81, 0.34)'
-    : isDark
-      ? 'rgba(212, 168, 83, 0.22)'
-      : 'rgba(27, 67, 50, 0.12)';
+  const dockBorder = isDark
+    ? 'rgba(212, 168, 83, 0.24)'
+    : 'rgba(130, 88, 58, 0.16)';
 
-  const barShadow = isGolden
-    ? '0 -6px 28px rgba(0, 0, 0, 0.72), 0 12px 32px -10px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 220, 120, 0.14)'
-    : isDark
-      ? '0 -6px 28px rgba(0, 0, 0, 0.5), 0 12px 32px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.07)'
-      : '0 -4px 24px rgba(27, 67, 50, 0.08), 0 12px 32px -10px rgba(27, 67, 50, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95)';
+  const dockShadow = isDark
+    ? '0 14px 36px -10px rgba(0, 0, 0, 0.72), 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
+    : '0 14px 34px -12px rgba(45, 24, 12, 0.18), 0 2px 10px rgba(45, 24, 12, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96)';
 
-  const topRailGlow = isGolden
-    ? '0 2px 12px rgba(255, 209, 102, 0.55)'
-    : isDark
-      ? '0 2px 10px rgba(212, 168, 83, 0.45)'
-      : '0 2px 8px rgba(27, 67, 50, 0.25)';
+  const capsuleBg = isDark
+    ? 'linear-gradient(180deg, rgba(212, 168, 83, 0.2) 0%, rgba(212, 168, 83, 0.07) 100%)'
+    : 'linear-gradient(180deg, rgba(27, 67, 50, 0.11) 0%, rgba(185, 87, 41, 0.06) 100%)';
 
-  const activeHaloGradient = isGolden
-    ? 'radial-gradient(circle at 50% 42%, rgba(245, 196, 81, 0.2) 0%, rgba(245, 196, 81, 0.04) 55%, transparent 78%)'
-    : isDark
-      ? 'radial-gradient(circle at 50% 42%, rgba(212, 168, 83, 0.18) 0%, rgba(212, 168, 83, 0.03) 55%, transparent 78%)'
-      : 'radial-gradient(circle at 50% 42%, rgba(27, 67, 50, 0.11) 0%, rgba(212, 168, 83, 0.06) 55%, transparent 78%)';
+  const capsuleBorder = isDark
+    ? 'rgba(243, 202, 109, 0.34)'
+    : 'rgba(27, 67, 50, 0.16)';
 
-  const activeInk = isGolden ? '#FFD166' : isDark ? '#F3CA6D' : '#1B4332';
-  const inactiveInk = isGolden ? '#C8B480' : isDark ? '#9AA8A2' : '#55695F';
-  const focusColor = isGolden ? '#FFD166' : isDark ? '#D4A853' : '#1B4332';
+  const activeInk = isDark ? '#F5CE73' : '#1B4332';
+  const inactiveInk = isDark ? '#98A4B3' : '#6A5B50';
+  const accentJewel = isDark ? '#F5CE73' : '#B95729';
+  const focusColor = isDark ? '#D4A853' : '#1B4332';
 
   const sliderTransform = isRTL
     ? `translateX(-${activeIndex * 100}%)`
@@ -148,146 +136,56 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
     onSelectTab(id);
   };
 
-  const ornamentStroke = isGolden
-    ? '#FFD166'
-    : isDark
-      ? '#D4A853'
-      : '#1B4332';
-
-  const latticeOpacity = isGolden ? 0.095 : isDark ? 0.08 : 0.055;
-
-  const crownStroke = isGolden
-    ? '#FFD166'
-    : isDark
-      ? '#F3CA6D'
-      : '#1B4332';
-
-  const crownAccent = isGolden ? '#FFF3C4' : '#D4A853';
-
   return (
     <nav
       aria-label={isArabic ? 'التنقل الرئيسي' : 'Primary Navigation'}
-      className="fixed bottom-0 inset-x-0 sm:bottom-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 sm:w-[calc(100%-24px)] sm:max-w-[650px]"
+      className="md:hidden fixed bottom-[max(6px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-16px)] max-w-[400px]"
     >
       <div
-        className="relative border-t sm:border sm:rounded-[28px] backdrop-blur-2xl px-1.5 pb-[env(safe-area-inset-bottom)] overflow-hidden"
+        className="relative rounded-[16px] border backdrop-blur-2xl p-0.5 overflow-hidden"
         style={{
-          backgroundColor: barBg,
-          borderColor: barBorder,
-          boxShadow: barShadow,
+          backgroundColor: dockBg,
+          borderColor: dockBorder,
+          boxShadow: dockShadow,
         }}
       >
-        {/* Subtle Islamic Geometric Arabesque Lattice Backdrop */}
-        <svg
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full"
-          style={{ opacity: latticeOpacity }}
-        >
-          <defs>
-            <pattern
-              id="tabBarIslamicLattice"
-              width="36"
-              height="36"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M18 2 L22 14 L34 18 L22 22 L18 34 L14 22 L2 18 L14 14 Z"
-                fill="none"
-                stroke={ornamentStroke}
-                strokeWidth="0.9"
-              />
-              <rect
-                x="11"
-                y="11"
-                width="14"
-                height="14"
-                fill="none"
-                stroke={ornamentStroke}
-                strokeWidth="0.7"
-                transform="rotate(45 18 18)"
-              />
-              <circle
-                cx="18"
-                cy="18"
-                r="2.2"
-                fill="none"
-                stroke={ornamentStroke}
-                strokeWidth="0.8"
-              />
-              <circle cx="0" cy="0" r="3" fill="none" stroke={ornamentStroke} strokeWidth="0.6" />
-              <circle cx="36" cy="0" r="3" fill="none" stroke={ornamentStroke} strokeWidth="0.6" />
-              <circle cx="0" cy="36" r="3" fill="none" stroke={ornamentStroke} strokeWidth="0.6" />
-              <circle cx="36" cy="36" r="3" fill="none" stroke={ornamentStroke} strokeWidth="0.6" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#tabBarIslamicLattice)" />
-        </svg>
-
-        {/* Illuminated Inner Top Hairline Trim */}
+        {/* Top Specular Hairline Trim */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-4 top-[3px] h-px opacity-35"
+          className="pointer-events-none absolute inset-x-8 top-0 h-px"
           style={{
-            background: `linear-gradient(90deg, transparent 0%, ${ornamentStroke} 20%, ${crownAccent} 50%, ${ornamentStroke} 80%, transparent 100%)`,
+            background: `linear-gradient(90deg, transparent 0%, ${accentJewel}55 50%, transparent 100%)`,
           }}
         />
 
-        {/* Symmetrical Corner Diamond Finials (Desktop/Tablet Frame) */}
-        <svg
-          aria-hidden="true"
-          width="10"
-          height="10"
-          viewBox="0 0 12 12"
-          className="hidden sm:block pointer-events-none absolute top-2.5 start-3 opacity-45"
-        >
-          <path d="M6 1 L11 6 L6 11 L1 6 Z" fill="none" stroke={ornamentStroke} strokeWidth="1.2" />
-          <circle cx="6" cy="6" r="1.4" fill={crownAccent} />
-        </svg>
-        <svg
-          aria-hidden="true"
-          width="10"
-          height="10"
-          viewBox="0 0 12 12"
-          className="hidden sm:block pointer-events-none absolute top-2.5 end-3 opacity-45"
-        >
-          <path d="M6 1 L11 6 L6 11 L1 6 Z" fill="none" stroke={ornamentStroke} strokeWidth="1.2" />
-          <circle cx="6" cy="6" r="1.4" fill={crownAccent} />
-        </svg>
-
         <div className="relative grid grid-cols-6 items-center">
-          {/* Gliding Ornamented Mihrab Arch Crown + Spotlight Halo behind active tab */}
+          {/* Gliding Sculpted Active Capsule */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 w-1/6 will-change-transform flex flex-col items-center"
+            className="pointer-events-none absolute inset-y-0 w-1/6 p-0.5 will-change-transform"
             style={{
               right: isRTL ? 0 : undefined,
               left: isRTL ? undefined : 0,
               transform: sliderTransform,
-              background: activeHaloGradient,
-              transition: 'transform 240ms cubic-bezier(0.16, 1, 0.3, 1)',
+              transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            {/* Sculpted Islamic Arch Finial Crown */}
-            <svg
-              width="52"
-              height="10"
-              viewBox="0 0 52 10"
-              fill="none"
-              style={{ filter: `drop-shadow(${topRailGlow})` }}
+            <div
+              className="relative w-full h-full rounded-[15px] border flex flex-col items-center justify-between py-0.5"
+              style={{
+                background: capsuleBg,
+                borderColor: capsuleBorder,
+              }}
             >
-              <path
-                d="M2 0 C12 0 17 6.5 26 8.5 C35 6.5 40 0 50 0 Z"
-                fill={crownStroke}
-                fillOpacity="0.22"
+              {/* Tapered Top Jewel Indicator */}
+              <span
+                className="w-5 h-[2px] rounded-full"
+                style={{
+                  backgroundColor: accentJewel,
+                  boxShadow: `0 0 10px ${accentJewel}88`,
+                }}
               />
-              <path
-                d="M4 1 C13 1 18 6.5 26 8 C34 6.5 39 1 48 1"
-                stroke={crownStroke}
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-              <polygon points="26,2.2 28.6,4.8 26,7.4 23.4,4.8" fill={crownAccent} />
-            </svg>
+            </div>
           </div>
 
           {tabs.map(({ id, label, Icon }) => {
@@ -302,9 +200,10 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
                 key={id}
                 type="button"
                 onClick={() => handleSelect(id)}
-                className="relative z-10 flex flex-col items-center justify-center min-h-[60px] px-1 pt-2.5 pb-1.5 rounded-2xl transition-transform duration-150 active:scale-95 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="relative z-10 flex flex-col items-center justify-center min-h-[40px] px-0.5 pt-1 pb-0.5 rounded-[14px] transition-all duration-150 active:scale-95 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 hover:opacity-100"
                 style={{
                   outlineColor: focusColor,
+                  opacity: isActive ? 1 : 0.84,
                 }}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={label}
@@ -312,19 +211,21 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
                 <div
                   className="relative flex items-center justify-center transition-transform duration-200"
                   style={{
-                    transform: isActive ? 'translateY(-1.5px) scale(1.06)' : 'translateY(0) scale(1)',
+                    transform: isActive
+                      ? 'translateY(-1px) scale(1.06)'
+                      : 'translateY(0) scale(1)',
                   }}
                 >
-                  {/* Delicate Rub-el-Hizb Geometric Halo behind Active Icon */}
+                  {/* Subtle Rub-el-Hizb Geometric Halo behind Active Icon */}
                   {isActive && (
                     <svg
                       aria-hidden="true"
-                      width="36"
-                      height="36"
+                      width="24"
+                      height="24"
                       viewBox="0 0 36 36"
                       fill="none"
-                      className="pointer-events-none absolute -inset-1.5 m-auto"
-                      style={{ opacity: isGolden ? 0.24 : isDark ? 0.22 : 0.16 }}
+                      className="pointer-events-none absolute -inset-1 m-auto"
+                      style={{ opacity: isDark ? 0.2 : 0.13 }}
                     >
                       <rect
                         x="7"
@@ -348,18 +249,18 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
                     </svg>
                   )}
 
-                  {id === 'settings' && profilePhotoURL && !photoFailed ? (
+                  {id === 'settings' && safeProfilePhotoUrl && !photoFailed ? (
                     <span
-                      className="relative z-10 w-[25px] h-[25px] rounded-full overflow-hidden border-[1.75px] flex items-center justify-center shrink-0 transition-shadow"
+                      className="relative z-10 w-[20px] h-[20px] rounded-full overflow-hidden border-[1.5px] flex items-center justify-center shrink-0 transition-shadow"
                       style={{
                         borderColor: isActive ? activeInk : theme.accent,
                         boxShadow: isActive
-                          ? `0 0 0 2px ${isGolden ? 'rgba(255,209,102,0.22)' : isDark ? 'rgba(243,202,109,0.22)' : 'rgba(27,67,50,0.16)'}`
+                          ? `0 0 0 2px ${isDark ? 'rgba(245,206,115,0.22)' : 'rgba(27,67,50,0.16)'}`
                           : undefined,
                       }}
                     >
                       <img
-                        src={profilePhotoURL}
+                        src={safeProfilePhotoUrl}
                         alt=""
                         referrerPolicy="no-referrer"
                         onError={() => setPhotoFailed(true)}
@@ -369,9 +270,9 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
                   ) : (
                     <span className="relative z-10 flex items-center justify-center">
                       <Icon
-                        size={22}
+                        size={16}
                         color={color}
-                        strokeWidth={isActive ? 2.25 : 1.7}
+                        strokeWidth={isActive ? 2.25 : 1.75}
                       />
                     </span>
                   )}
@@ -383,12 +284,12 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
                     >
                       <span
                         className="w-[2px] h-2 rounded-full animate-eq-bar"
-                        style={{ backgroundColor: isGolden ? '#FFD166' : '#D4A853' }}
+                        style={{ backgroundColor: accentJewel }}
                       />
                       <span
                         className="w-[2px] h-2.5 rounded-full animate-eq-bar"
                         style={{
-                          backgroundColor: isGolden ? '#FFD166' : '#D4A853',
+                          backgroundColor: accentJewel,
                           animationDelay: '140ms',
                         }}
                       />
@@ -397,7 +298,7 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
                 </div>
 
                 <span
-                  className="text-[10.5px] leading-tight mt-1 truncate max-w-full whitespace-nowrap transition-colors duration-150"
+                  className="text-[8.5px] leading-tight mt-0.5 truncate max-w-full whitespace-nowrap transition-colors duration-150"
                   style={{
                     color,
                     fontWeight: isActive ? 800 : 600,

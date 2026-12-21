@@ -5,7 +5,6 @@ import {
   Edit3,
   Flame,
   Loader2,
-  LogIn,
   LogOut,
   Medal,
   RefreshCw,
@@ -15,6 +14,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { GoogleMarkIcon } from '@/components/GoogleMarkIcon';
+import { getGoogleAuthErrorMessage } from '@/lib/firebase';
 import { useTheme } from '@/theme/useTheme';
 import { useDialog } from '@/hooks/useDialog';
 import {
@@ -55,8 +56,8 @@ interface TasbihLeaderboardModalProps {
   onSwitchLocalUser: (id: string) => void;
   onRemoveLocalUser: (id: string) => void;
   getSortedEntries: (mode: LeaderboardSortMode) => LeaderboardEntry[];
-  onSignIn: () => Promise<void>;
-  onSwitchGoogleAccount: () => Promise<void>;
+  onSignIn: () => Promise<unknown>;
+  onSwitchGoogleAccount: () => Promise<unknown>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onUpdateDisplayName: (name: string) => Promise<void>;
@@ -251,10 +252,27 @@ export function TasbihLeaderboardModal({
 
   const handleSignInClick = async () => {
     try {
-      await onSignIn();
-    } catch {
-      showToast('تعذر تسجيل الدخول عبر Google', 'error');
+      const completed = await onSignIn();
+      if (completed) {
+        showToast('تم ربط حساب Google ومزامنة تسبيحاتك بنجاح', 'success');
+      }
+    } catch (err) {
+      showToast(getGoogleAuthErrorMessage(err, true), 'error');
     }
+  };
+
+  const handleSignOutClick = () => {
+    showConfirm({
+      title: 'تسجيل الخروج',
+      message: 'هل أنت متأكد من تسجيل الخروج من حساب Google؟ ستبقى تسبيحاتك محفوظة محلياً.',
+      confirmText: 'متأكد',
+      cancelText: 'إلغاء',
+      destructive: true,
+      icon: 'logout',
+      onConfirm: async () => {
+        await onSignOut();
+      },
+    });
   };
 
   const handleLeaveClick = () => {
@@ -264,6 +282,7 @@ export function TasbihLeaderboardModal({
       confirmText: 'مغادرة',
       cancelText: 'إلغاء',
       destructive: true,
+      icon: 'delete',
       onConfirm: () => {
         void onLeaveLeaderboard()
           .then(() => {
@@ -313,7 +332,7 @@ export function TasbihLeaderboardModal({
       aria-label="لوحة المتصدرين للتسبيح"
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[88vh] rounded-t-3xl sm:rounded-3xl border shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-xl max-h-[86vh] rounded-t-3xl sm:rounded-3xl border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: theme.card,
           color: theme.text,
@@ -322,21 +341,21 @@ export function TasbihLeaderboardModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile Drag Handle */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
           <div
-            className="w-10 h-1.5 rounded-full opacity-35"
+            className="w-9 h-1 rounded-full opacity-35"
             style={{ backgroundColor: theme.textSecondary }}
           />
         </div>
 
         {/* Header */}
         <div
-          className="px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 py-2.5 border-b flex items-center justify-between gap-2.5 shrink-0"
           style={{ borderColor: theme.border }}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: isGolden
                   ? 'rgba(245, 196, 81, 0.16)'
@@ -346,13 +365,13 @@ export function TasbihLeaderboardModal({
                 color: theme.accent,
               }}
             >
-              <Trophy size={21} strokeWidth={2.2} />
+              <Trophy size={18} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold truncate">
+              <h2 className="text-sm sm:text-base font-extrabold truncate">
                 المسبّحون ولوحة المتصدرين
               </h2>
-              <p className="text-xs truncate" style={{ color: theme.textSecondary }}>
+              <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
                 <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <span>عدد المسبّحين: {formatNumber(totalTasbihParticipants)}</span>
                   {activeRankForSort !== null && (
@@ -371,45 +390,45 @@ export function TasbihLeaderboardModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
             style={{ color: theme.textSecondary }}
             aria-label="إغلاق نافذة المسبّحين"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
           {/* Live Tasbih Users Summary Strip */}
           <div
-            className="rounded-2xl border p-3.5 grid grid-cols-3 gap-2 text-center"
+            className="rounded-2xl border p-2.5 grid grid-cols-3 gap-2 text-center"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
             }}
           >
             <div>
-              <p className="text-lg sm:text-xl font-black tabular-nums" style={{ color: theme.accent }}>
+              <p className="text-base sm:text-lg font-black tabular-nums" style={{ color: theme.accent }}>
                 {formatNumber(totalTasbihParticipants)}
               </p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 عدد المسبّحين
               </p>
             </div>
             <div>
-              <p className="text-lg sm:text-xl font-black tabular-nums">
+              <p className="text-base sm:text-lg font-black tabular-nums">
                 {formatNumber(combinedActiveToday)}
               </p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 النشطون اليوم
               </p>
             </div>
             <div>
-              <p className="text-lg sm:text-xl font-black tabular-nums">
+              <p className="text-base sm:text-lg font-black tabular-nums">
                 {formatNumber(combinedTotalCounts)}
               </p>
-              <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+              <p className="text-[10.5px] font-bold" style={{ color: theme.textSecondary }}>
                 إجمالي التسبيح
               </p>
             </div>
@@ -417,7 +436,7 @@ export function TasbihLeaderboardModal({
 
           {/* On-Device Users Management (Add / Switch Users) */}
           <div
-            className="rounded-2xl border p-4 space-y-3"
+            className="rounded-2xl border p-3 space-y-2.5"
             style={{
               backgroundColor: theme.cardElevated,
               borderColor: theme.border,
@@ -425,23 +444,23 @@ export function TasbihLeaderboardModal({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold">
+                <h3 className="text-xs font-extrabold">
                   المسبّحون على هذا الجهاز ({localUsers.length})
                 </h3>
-                <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                <p className="text-[10.5px]" style={{ color: theme.textSecondary }}>
                   أضف مستخدماً جديداً أو بدّل بين المستخدمين لحساب تسبيح كل شخص
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddUserForm((prev) => !prev)}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: theme.buttonBg,
                   color: theme.buttonText,
                 }}
               >
-                <UserPlus size={14} />
+                <UserPlus size={13} />
                 <span>إضافة مستخدم</span>
               </button>
             </div>
@@ -449,7 +468,7 @@ export function TasbihLeaderboardModal({
             {showAddUserForm && (
               <form
                 onSubmit={handleAddLocalUserSubmit}
-                className="flex items-center gap-2 pt-1"
+                className="flex items-center gap-2 pt-0.5"
               >
                 <input
                   type="text"
@@ -457,13 +476,13 @@ export function TasbihLeaderboardModal({
                   maxLength={40}
                   onChange={(e) => setNewUserName(e.target.value)}
                   placeholder="اكتب اسم المسبّح الجديد..."
-                  className="flex-1 min-h-[42px] px-3 py-2 rounded-xl border bg-transparent text-sm font-bold focus:outline-none"
+                  className="flex-1 min-h-[36px] px-2.5 py-1.5 rounded-xl border bg-transparent text-xs font-bold focus:outline-none"
                   style={{ borderColor: theme.accent, color: theme.text }}
                   autoFocus
                 />
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 rounded-xl text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: theme.buttonBg,
                     color: theme.buttonText,
@@ -477,16 +496,16 @@ export function TasbihLeaderboardModal({
                     setShowAddUserForm(false);
                     setNewUserName('');
                   }}
-                  className="min-h-[42px] min-w-[42px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
+                  className="min-h-[36px] min-w-[36px] rounded-xl border flex items-center justify-center cursor-pointer shrink-0"
                   style={{ borderColor: theme.border, color: theme.textSecondary }}
                   aria-label="إلغاء"
                 >
-                  <X size={16} />
+                  <X size={14} />
                 </button>
               </form>
             )}
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {localUsers.map((localUser) => {
                 const isSelected = localUser.id === activeLocalUserId;
                 const userToday =
@@ -495,7 +514,7 @@ export function TasbihLeaderboardModal({
                 return (
                   <div
                     key={localUser.id}
-                    className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2"
+                    className="rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2"
                     style={{
                       borderColor: isSelected ? theme.accent : theme.border,
                       backgroundColor: isSelected
@@ -508,11 +527,11 @@ export function TasbihLeaderboardModal({
                     }}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-extrabold truncate">
+                      <p className="text-xs font-extrabold truncate">
                         {localUser.name}
                       </p>
                       <p
-                        className="text-[11px] tabular-nums"
+                        className="text-[10.5px] tabular-nums"
                         style={{ color: theme.textSecondary }}
                       >
                         الإجمالي {formatNumber(localUser.totalCount)} · اليوم{' '}
@@ -527,7 +546,7 @@ export function TasbihLeaderboardModal({
                           onSwitchLocalUser(localUser.id);
                           showToast(`المسبّح النشط الآن: ${localUser.name}`, 'info');
                         }}
-                        className="min-h-[36px] px-3 rounded-lg border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        className="min-h-[32px] px-2.5 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         style={
                           isSelected
                             ? {
@@ -541,7 +560,7 @@ export function TasbihLeaderboardModal({
                               }
                         }
                       >
-                        {isSelected && <Check size={13} strokeWidth={2.8} />}
+                        {isSelected && <Check size={12} strokeWidth={2.8} />}
                         <span>{isSelected ? 'نشط' : 'تبديل'}</span>
                       </button>
 
@@ -549,12 +568,12 @@ export function TasbihLeaderboardModal({
                         <button
                           type="button"
                           onClick={() => onRemoveLocalUser(localUser.id)}
-                          className="min-h-[36px] min-w-[36px] rounded-lg border flex items-center justify-center text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          className="min-h-[32px] min-w-[32px] rounded-lg border flex items-center justify-center text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                           style={{ borderColor: theme.border }}
                           aria-label={`حذف ${localUser.name}`}
                           title="حذف المستخدم"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={13} />
                         </button>
                       )}
                     </div>
@@ -564,47 +583,47 @@ export function TasbihLeaderboardModal({
             </div>
           </div>
           {!authReady ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-3">
-              <Loader2 size={26} className="animate-spin" style={{ color: theme.accent }} />
-              <p className="text-sm font-semibold" style={{ color: theme.textSecondary }}>
+            <div className="py-10 flex flex-col items-center justify-center gap-2">
+              <Loader2 size={22} className="animate-spin" style={{ color: theme.accent }} />
+              <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
                 جارٍ التحقق من الجلسة...
               </p>
             </div>
           ) : !user ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {/* Local Progress Summary */}
               <div
-                className="rounded-2xl border p-4 space-y-3"
+                className="rounded-2xl border p-3 space-y-2.5"
                 style={{
                   backgroundColor: theme.cardElevated,
                   borderColor: theme.border,
                 }}
               >
-                <p className="text-xs font-bold" style={{ color: theme.textSecondary }}>
+                <p className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
                   حصيلتك المحلية الحالية
                 </p>
-                <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="grid grid-cols-3 gap-2.5 text-center">
                   <div>
-                    <p className="text-xl font-extrabold tabular-nums" style={{ color: theme.accent }}>
+                    <p className="text-lg font-extrabold tabular-nums" style={{ color: theme.accent }}>
                       {formatNumber(localTotalCount)}
                     </p>
-                    <p className="text-xs" style={{ color: theme.textSecondary }}>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
                       الإجمالي
                     </p>
                   </div>
                   <div>
-                    <p className="text-xl font-extrabold tabular-nums">
+                    <p className="text-lg font-extrabold tabular-nums">
                       {formatNumber(localTodayCount)}
                     </p>
-                    <p className="text-xs" style={{ color: theme.textSecondary }}>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
                       اليوم
                     </p>
                   </div>
                   <div>
-                    <p className="text-xl font-extrabold tabular-nums">
+                    <p className="text-lg font-extrabold tabular-nums">
                       {formatNumber(localStreak)}
                     </p>
-                    <p className="text-xs" style={{ color: theme.textSecondary }}>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
                       سلسلة الأيام
                     </p>
                   </div>
@@ -613,11 +632,11 @@ export function TasbihLeaderboardModal({
 
               {/* Sign-In Invitation */}
               <div
-                className="rounded-2xl border p-5 text-center space-y-3"
+                className="rounded-2xl border p-4 text-center space-y-2.5"
                 style={{ borderColor: theme.border }}
               >
                 <div
-                  className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl mx-auto flex items-center justify-center"
                   style={{
                     backgroundColor: isGolden
                       ? 'rgba(245, 196, 81, 0.16)'
@@ -625,35 +644,35 @@ export function TasbihLeaderboardModal({
                     color: theme.accent,
                   }}
                 >
-                  <Users size={22} />
+                  <Users size={19} />
                 </div>
                 <div className="space-y-1 max-w-md mx-auto">
-                  <h3 className="text-base font-extrabold">
+                  <h3 className="text-sm font-extrabold">
                     انضم إلى لوحة المتصدرين
                   </h3>
-                  <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
+                  <p className="text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
                     سجّل الدخول بحساب Google لمزامنة مجموع تسبيحاتك وعرض ترتيبك المباشر مع بقية المسبّحين بأمان.
                   </p>
                 </div>
 
                 {errorMessage && (
-                  <p className="text-xs font-bold text-rose-500">{errorMessage}</p>
+                  <p className="text-[11px] font-bold text-rose-500">{errorMessage}</p>
                 )}
 
                 <button
                   type="button"
                   onClick={() => void handleSignInClick()}
                   disabled={isSigningIn}
-                  className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[38px] px-5 py-2 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer whitespace-nowrap"
                   style={{
                     backgroundColor: theme.buttonBg,
                     color: theme.buttonText,
                   }}
                 >
                   {isSigningIn ? (
-                    <Loader2 size={17} className="animate-spin" />
+                    <Loader2 size={15} className="animate-spin" />
                   ) : (
-                    <LogIn size={17} />
+                    <GoogleMarkIcon size={16} />
                   )}
                   <span>تسجيل الدخول عبر Google</span>
                 </button>
@@ -663,7 +682,7 @@ export function TasbihLeaderboardModal({
             <>
               {/* Current Participant Profile & Controls */}
               <div
-                className="rounded-2xl border p-4 space-y-3"
+                className="rounded-2xl border p-3 space-y-2.5"
                 style={{
                   backgroundColor: theme.cardElevated,
                   borderColor: theme.border,
@@ -672,59 +691,59 @@ export function TasbihLeaderboardModal({
                 <div className="flex items-start justify-between gap-2 flex-wrap">
                   <div className="min-w-0 flex-1">
                     {isEditingName ? (
-                      <form onSubmit={(e) => void handleSaveName(e)} className="flex items-center gap-2">
+                      <form onSubmit={(e) => void handleSaveName(e)} className="flex items-center gap-1.5">
                         <input
                           type="text"
                           value={nameInput}
                           maxLength={LEADERBOARD_LIMITS.DISPLAY_NAME_MAX}
                           onChange={(e) => setNameInput(e.target.value)}
                           placeholder="الاسم في اللوحة"
-                          className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl border bg-transparent text-sm font-bold focus:outline-none"
+                          className="flex-1 min-h-[34px] px-2.5 py-1 rounded-xl border bg-transparent text-xs font-bold focus:outline-none"
                           style={{ borderColor: theme.accent, color: theme.text }}
                           autoFocus
                         />
                         <button
                           type="submit"
                           disabled={savingName}
-                          className="min-h-[40px] min-w-[40px] px-3 rounded-xl flex items-center justify-center cursor-pointer"
+                          className="min-h-[34px] min-w-[34px] px-2.5 rounded-xl flex items-center justify-center cursor-pointer"
                           style={{
                             backgroundColor: theme.buttonBg,
                             color: theme.buttonText,
                           }}
                           aria-label="حفظ الاسم"
                         >
-                          {savingName ? <Loader2 size={15} className="animate-spin" /> : <Check size={16} />}
+                          {savingName ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                         </button>
                         <button
                           type="button"
                           onClick={() => setIsEditingName(false)}
-                          className="min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center cursor-pointer"
+                          className="min-h-[34px] min-w-[34px] rounded-xl border flex items-center justify-center cursor-pointer"
                           style={{ borderColor: theme.border, color: theme.textSecondary }}
                           aria-label="إلغاء التعديل"
                         >
-                          <X size={16} />
+                          <X size={14} />
                         </button>
                       </form>
                     ) : (
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-extrabold truncate">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-xs font-extrabold truncate">
                           {myEntry?.displayName || user.displayName || 'مسبّح'}
                         </p>
                         <button
                           type="button"
                           onClick={handleStartEditName}
-                          className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                          className="min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                           style={{ color: theme.textSecondary }}
                           aria-label="تعديل الاسم"
                           title="تعديل الاسم الظاهر"
                         >
-                          <Edit3 size={14} />
+                          <Edit3 size={13} />
                         </button>
                       </div>
                     )}
 
                     <div
-                      className="mt-1 flex items-center gap-2 text-xs tabular-nums flex-wrap"
+                      className="mt-1 flex items-center gap-1.5 text-[11px] tabular-nums flex-wrap"
                       style={{ color: theme.textSecondary }}
                     >
                       <span className="font-bold" style={{ color: theme.accent }}>
@@ -744,11 +763,11 @@ export function TasbihLeaderboardModal({
                       type="button"
                       onClick={() => void handleSyncClick()}
                       disabled={isSyncing}
-                      className="min-h-[40px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
+                      className="min-h-[34px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
                       style={{ borderColor: theme.border, color: theme.text }}
                       title="مزامنة الآن"
                     >
-                      <RefreshCw size={14} className={isSyncing ? 'animate-spin' : undefined} />
+                      <RefreshCw size={13} className={isSyncing ? 'animate-spin' : undefined} />
                       <span>مزامنة</span>
                     </button>
 
@@ -756,11 +775,11 @@ export function TasbihLeaderboardModal({
                       type="button"
                       onClick={() => void onSwitchGoogleAccount()}
                       disabled={isSigningIn}
-                      className="min-h-[40px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
+                      className="min-h-[34px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 whitespace-nowrap"
                       style={{ borderColor: theme.border, color: theme.accent }}
                       title="إضافة أو تبديل حساب Google"
                     >
-                      <UserPlus size={14} />
+                      <UserPlus size={13} />
                       <span>تبديل الحساب</span>
                     </button>
 
@@ -768,24 +787,24 @@ export function TasbihLeaderboardModal({
                       <button
                         type="button"
                         onClick={handleLeaveClick}
-                        className="min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center cursor-pointer hover:bg-rose-500/10 text-rose-500"
+                        className="min-h-[34px] min-w-[34px] rounded-xl border flex items-center justify-center cursor-pointer hover:bg-rose-500/10 text-rose-500"
                         style={{ borderColor: theme.border }}
                         aria-label="مغادرة لوحة المتصدرين"
                         title="مغادرة لوحة المتصدرين"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={14} />
                       </button>
                     )}
 
                     <button
                       type="button"
-                      onClick={() => void onSignOut()}
-                      className="min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                      onClick={handleSignOutClick}
+                      className="min-h-[34px] min-w-[34px] rounded-xl border flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                       style={{ borderColor: theme.border, color: theme.textSecondary }}
                       aria-label="تسجيل الخروج"
                       title="تسجيل الخروج"
                     >
-                      <LogOut size={15} />
+                      <LogOut size={14} />
                     </button>
                   </div>
                 </div>
@@ -810,7 +829,7 @@ export function TasbihLeaderboardModal({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setSortMode(tab.id)}
-                      className="min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                       style={
                         active
                           ? {
@@ -831,44 +850,44 @@ export function TasbihLeaderboardModal({
               {/* Error / Loading / Empty / Ranked Leaderboard */}
               {errorMessage && (
                 <div
-                  className="rounded-2xl border p-4 text-center space-y-2"
+                  className="rounded-2xl border p-3 text-center space-y-1.5"
                   style={{ borderColor: theme.border }}
                 >
-                  <p className="text-xs font-bold text-rose-500">{errorMessage}</p>
+                  <p className="text-[11px] font-bold text-rose-500">{errorMessage}</p>
                 </div>
               )}
 
               {isLoading ? (
-                <div className="py-10 flex flex-col items-center justify-center gap-2.5">
-                  <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
-                  <p className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+                <div className="py-8 flex flex-col items-center justify-center gap-2">
+                  <Loader2 size={22} className="animate-spin" style={{ color: theme.accent }} />
+                  <p className="text-[11px] font-semibold" style={{ color: theme.textSecondary }}>
                     جارٍ تحميل الترتيب المباشر...
                   </p>
                 </div>
               ) : sortedEntries.length === 0 ? (
                 <div
-                  className="rounded-2xl border p-6 text-center space-y-3"
+                  className="rounded-2xl border p-5 text-center space-y-2.5"
                   style={{ borderColor: theme.border }}
                 >
-                  <p className="text-sm font-extrabold">لا يوجد مشاركون في اللوحة بعد</p>
-                  <p className="text-xs" style={{ color: theme.textSecondary }}>
+                  <p className="text-xs font-extrabold">لا يوجد مشاركون في اللوحة بعد</p>
+                  <p className="text-[11px]" style={{ color: theme.textSecondary }}>
                     اضغط على زر المزامنة لتكون أول المتصدرين في لوحة التسبيح.
                   </p>
                   <button
                     type="button"
                     onClick={() => void handleSyncClick()}
-                    className="min-h-[44px] px-5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[36px] px-4 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                     style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
                   >
-                    <RefreshCw size={14} />
+                    <RefreshCw size={13} />
                     <span>مزامنة رصيدي الآن</span>
                   </button>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {/* Top 3 Podium */}
                   {topThree.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2.5 items-end">
+                    <div className="grid grid-cols-3 gap-2 items-end">
                       {topThree.map((entry, idx) => {
                         const style = podiumColors[idx] ?? podiumColors[2];
                         const isMe = entry.uid === user.uid;
@@ -876,36 +895,36 @@ export function TasbihLeaderboardModal({
                         return (
                           <div
                             key={entry.uid}
-                            className="rounded-2xl border p-3 text-center flex flex-col items-center gap-1.5"
+                            className="rounded-2xl border p-2.5 text-center flex flex-col items-center gap-1"
                             style={{
                               backgroundColor: style.bg,
                               borderColor: isMe ? theme.accent : theme.border,
                             }}
                           >
                             <div
-                              className="w-8 h-8 rounded-full flex items-center justify-center"
+                              className="w-7 h-7 rounded-full flex items-center justify-center"
                               style={{ color: style.text }}
                             >
                               {idx === 0 ? (
-                                <Crown size={18} strokeWidth={2.2} />
+                                <Crown size={15} strokeWidth={2.2} />
                               ) : (
-                                <Medal size={17} strokeWidth={2.2} />
+                                <Medal size={15} strokeWidth={2.2} />
                               )}
                             </div>
                             <span
-                              className="text-[11px] font-extrabold tabular-nums"
+                              className="text-[10.5px] font-extrabold tabular-nums"
                               style={{ color: style.text }}
                             >
                               #{idx + 1} · {style.label}
                             </span>
-                            <p className="text-xs font-extrabold truncate w-full">
+                            <p className="text-[11px] font-extrabold truncate w-full">
                               {entry.displayName}
                               {isMe ? ' (أنت)' : ''}
                             </p>
-                            <p className="text-sm sm:text-base font-black tabular-nums">
+                            <p className="text-xs sm:text-sm font-black tabular-nums">
                               {formatNumber(metric)}
                             </p>
-                            <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                            <span className="text-[10px]" style={{ color: theme.textSecondary }}>
                               {metricSuffix(sortMode)}
                             </span>
                           </div>
@@ -931,7 +950,7 @@ export function TasbihLeaderboardModal({
                       return (
                         <div
                           key={entry.uid}
-                          className="min-h-[58px] px-4 py-2.5 flex items-center justify-between gap-3"
+                          className="min-h-[46px] px-3 py-2 flex items-center justify-between gap-2.5"
                           style={{
                             borderColor: theme.border,
                             backgroundColor: isMe
@@ -943,9 +962,9 @@ export function TasbihLeaderboardModal({
                               : 'transparent',
                           }}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <span
-                              className="w-8 text-center text-sm font-black tabular-nums shrink-0"
+                              className="w-7 text-center text-xs font-black tabular-nums shrink-0"
                               style={{
                                 color: rank <= 3 ? theme.accent : theme.textSecondary,
                               }}
@@ -953,11 +972,11 @@ export function TasbihLeaderboardModal({
                               {rank}
                             </span>
                             <div className="min-w-0">
-                              <p className="text-sm font-extrabold truncate">
+                              <p className="text-xs font-extrabold truncate">
                                 {entry.displayName}
                                 {isMe && (
                                   <span
-                                    className="ms-1.5 text-xs font-bold"
+                                    className="ms-1 text-[11px] font-bold"
                                     style={{ color: theme.accent }}
                                   >
                                     (أنت)
@@ -965,13 +984,13 @@ export function TasbihLeaderboardModal({
                                 )}
                               </p>
                               <p
-                                className="text-xs flex items-center gap-1.5 tabular-nums truncate"
+                                className="text-[11px] flex items-center gap-1 tabular-nums truncate"
                                 style={{ color: theme.textSecondary }}
                               >
                                 <span>اليوم {formatNumber(entryToday)}</span>
                                 <span aria-hidden="true">·</span>
                                 <span className="inline-flex items-center gap-0.5">
-                                  <Flame size={11} className="text-amber-500" />
+                                  <Flame size={10} className="text-amber-500" />
                                   <span>{entry.streak} يوم</span>
                                 </span>
                                 {sortMode !== 'total' && (
@@ -985,10 +1004,10 @@ export function TasbihLeaderboardModal({
                           </div>
 
                           <div className="text-end shrink-0">
-                            <p className="text-sm font-black tabular-nums">
+                            <p className="text-xs font-black tabular-nums">
                               {formatNumber(primaryVal)}
                             </p>
-                            <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                            <p className="text-[10px]" style={{ color: theme.textSecondary }}>
                               {metricSuffix(sortMode)}
                             </p>
                           </div>

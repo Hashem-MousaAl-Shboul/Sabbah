@@ -33,11 +33,11 @@ export function PrivacyPolicyPage({ onBack }: PrivacyPolicyPageProps) {
       : '#46574F';
 
   return (
-    <div className="flex-1 flex flex-col pb-12">
+    <div className="flex-1 flex flex-col pb-10">
       <UnifiedHeader title={t('privacy') || 'سياسة الخصوصية'} onBack={onBack} />
-      <main className="w-full max-w-[680px] mx-auto px-4 flex-1 flex flex-col gap-3">
+      <main className="w-full max-w-3xl mx-auto px-3 sm:px-6 flex-1 flex flex-col gap-2">
         <div
-          className="rounded-2xl border p-5 shadow-sm"
+          className="rounded-2xl border p-3 shadow-sm"
           style={{
             backgroundColor: theme.card,
             borderColor: theme.border,
@@ -45,22 +45,22 @@ export function PrivacyPolicyPage({ onBack }: PrivacyPolicyPageProps) {
           }}
         >
           <div
-            className="flex items-center gap-2.5 mb-4 pb-3 border-b"
+            className="flex items-center gap-2 mb-3 pb-2.5 border-b"
             style={{ borderColor: theme.border }}
           >
             <ShieldCheck
-              size={22}
+              size={18}
               style={{ color: theme.isGolden ? theme.accent : '#2D8B6F' }}
             />
             <div>
-              <h2 className="text-base font-extrabold">{t('privacy') || 'سياسة الخصوصية'}</h2>
-              <p className="text-xs" style={{ color: theme.textSecondary }}>
+              <h2 className="text-sm font-extrabold">{t('privacy') || 'سياسة الخصوصية'}</h2>
+              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
                 {t('lastUpdated') || 'آخر تحديث: 2025'}
               </p>
             </div>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3">
             {sections.map((sec, idx) => (
               <div key={idx}>
                 <h3 className="text-sm font-extrabold mb-1" style={{ color: headingColor }}>

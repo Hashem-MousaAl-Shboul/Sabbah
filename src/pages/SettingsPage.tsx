@@ -1,35 +1,40 @@
-import { Suspense, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import {
+  AudioLines,
   BarChart3,
   BellOff,
   BellRing,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Compass,
-  Download,
   FileText,
   Flame,
   Globe,
+  Loader2,
+  LogOut,
   MessageCircle,
   Moon,
-  Palette,
+  RefreshCw,
   RotateCcw,
-  Send,
   Share2,
   ShieldCheck,
   Smartphone,
-  Sparkles,
-  Sun,
   Sunrise,
   Trash2,
-  Upload,
+  Trophy,
   User,
+  UserPlus,
   Volume2,
 } from 'lucide-react';
+import { GoogleMarkIcon } from '@/components/GoogleMarkIcon';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
+import {
+  AppearanceHeaderIcon,
+  AppearancePaletteIcon,
+  CompassAppearanceIcon,
+} from '@/components/AppearanceIcons';
 import { ColorThemePicker } from '@/components/ColorThemePicker';
+import { TasbihCharacterPreview } from '@/components/TasbihCharacterPreview';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { CompassStylePicker } from '@/components/CompassStylePicker';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
@@ -37,19 +42,31 @@ import { useTasbihLeaderboard } from '@/hooks/useTasbihLeaderboard';
 import { useTasbihUsers } from '@/hooks/useTasbihUsers';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useDialog } from '@/hooks/useDialog';
-import type { ThemeMode } from '@/theme/themeTokens';
 import { useTheme } from '@/theme/useTheme';
 import { useAdhkarCountsStore } from '@/hooks/useAdhkarCountsStore';
-import { APP_VERSION, getWhatsAppUrl, shareApp } from '@/utils/globalUtils';
+import {
+  APP_VERSION,
+  getWhatsAppUrl,
+  shareApp,
+} from '@/utils/globalUtils';
+import { ensureHttpsUrl } from '@/utils/httpsUtils';
+import { getGoogleAuthErrorMessage } from '@/lib/firebase';
 import { hapticService, type HapticIntensity } from '@/utils/hapticService';
-import { storage } from '@/utils/storage';
 import {
   clearTodayReminderMarkers,
   getNotificationPermission,
+  registerNotificationServiceWorker,
   requestNotificationPermission,
-  sendAppNotification,
+  subscribeNotificationPermissionChange,
   type BrowserNotificationPermission,
 } from '@/utils/notificationService';
+import { getTasbihCharacter } from '@/constants/tasbihCharacters';
+import {
+  EXIT_DHIKR_OPTIONS,
+  speakExitDhikr,
+  unlockExitDhikrSpeech,
+  type ExitDhikrPhraseId,
+} from '@/utils/exitDhikrService';
 
 import { TasbihProfileModal } from '@/components/TasbihProfileModal';
 import { lazyNamed } from '@/utils/lazyImport';
@@ -71,15 +88,13 @@ export function SettingsPage({
   onOpenTerms,
 }: SettingsPageProps) {
   const {
+    activeDhikr,
     settings,
-    dhikrList,
-    stats,
     hasRollbackSnapshot,
     updateSettings,
     resetSettings,
     resetAllData,
     rollbackLastSnapshot,
-    importBackupData,
     getTodayStats,
     getTotalCount,
     getStreak,
@@ -98,7 +113,6 @@ export function SettingsPage({
   const [notifPermission, setNotifPermission] = useState<BrowserNotificationPermission>(() =>
     getNotificationPermission()
   );
-  const importInputRef = useRef<HTMLInputElement>(null);
 
   const todayStats = getTodayStats();
   const totalCount = getTotalCount();
@@ -115,6 +129,10 @@ export function SettingsPage({
     setProfilePhotoError(false);
   }, [leaderboard.user?.photoURL]);
 
+  useEffect(() => {
+    return subscribeNotificationPermissionChange(setNotifPermission);
+  }, []);
+
   const profileDisplayName =
     tasbihUsers.users.length > 1
       ? tasbihUsers.activeUser.name
@@ -124,56 +142,141 @@ export function SettingsPage({
           : tasbihUsers.activeUser.name);
 
   const isGolden = theme.isGolden;
+  const isDarkLike = theme.isDarkLike;
   const cardBg = theme.card;
   const ChevronIcon = isRTL ? ChevronLeft : ChevronRight;
   const activeLangName =
     availableLanguages.find((l) => l.code === currentLanguage)?.nativeName ?? 'العربية';
 
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
+  const dailyGoal = Math.max(1, settings.dailyGoal || 100);
+  const goalPct = Math.min(100, Math.round((todayStats.count / dailyGoal) * 100));
 
-  const themeOptions: {
-    id: ThemeMode;
-    label: string;
-    desc: string;
-    swatchBg: string;
-    swatchBorder: string;
-    swatchText: string;
-    Icon: typeof Sun;
-  }[] = [
-    {
-      id: 'light',
-      label: isArabic ? 'فاتح' : 'Light',
-      desc: isArabic ? 'نهاري مريح' : 'Ivory & Emerald',
-      swatchBg: '#F7F4EE',
-      swatchBorder: '#1B4332',
-      swatchText: '#173B2D',
-      Icon: Sun,
-    },
-    {
-      id: 'dark',
-      label: isArabic ? 'داكن' : 'Dark',
-      desc: isArabic ? 'ليلي هادئ' : 'Deep Slate',
-      swatchBg: '#1B1F2E',
-      swatchBorder: '#D4A853',
-      swatchText: '#FFFFFF',
-      Icon: Moon,
-    },
-    {
-      id: 'golden',
-      label: isArabic ? 'ذهبي' : 'Golden',
-      desc: isArabic ? 'تباين عالٍ' : 'High Contrast',
-      swatchBg: '#0B0A07',
-      swatchBorder: '#F5C451',
-      swatchText: '#FFD166',
-      Icon: Sparkles,
-    },
-  ];
+  const neutralIconBg = isDarkLike
+    ? 'rgba(255, 255, 255, 0.06)'
+    : 'rgba(27, 67, 50, 0.055)';
+  const neutralIconBorder = isDarkLike
+    ? 'rgba(255, 255, 255, 0.1)'
+    : 'rgba(27, 67, 50, 0.09)';
+  const neutralIconColor = isDarkLike ? '#E2E8F0' : '#1B4332';
 
-  const handleSelectTheme = (mode: ThemeMode) => {
-    updateSettings({ theme: mode });
+  const accentIconBg = isGolden
+    ? 'rgba(245, 196, 81, 0.16)'
+    : isDarkLike
+      ? 'rgba(212, 168, 83, 0.16)'
+      : 'rgba(212, 168, 83, 0.15)';
+  const accentTextColor = isGolden
+    ? '#F5C451'
+    : isDarkLike
+      ? '#E5B962'
+      : '#8C5E0B';
+
+  const segmentedBg = isDarkLike
+    ? 'rgba(255, 255, 255, 0.05)'
+    : 'rgba(27, 67, 50, 0.05)';
+  const activeSegmentBg = isGolden ? '#F5C451' : theme.accent;
+  const activeSegmentText = '#12181B';
+  const rowHoverClass = isDarkLike ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.03]';
+
+  const followSystemTheme = Boolean(settings.followSystemTheme);
+  const darkModeLabel = followSystemTheme
+    ? isArabic
+      ? 'تلقائي'
+      : 'Auto'
+    : isDarkLike
+      ? isArabic
+        ? 'داكن'
+        : 'Dark'
+      : isArabic
+        ? 'فاتح'
+        : 'Light';
+
+  const handleToggleDarkMode = () => {
+    updateSettings({
+      followSystemTheme: false,
+      theme: isDarkLike ? 'light' : 'dark',
+    });
     if (settings.vibration) {
       hapticService.trigger('select');
     }
+  };
+
+  const handleToggleFollowSystemTheme = () => {
+    const next = !followSystemTheme;
+    updateSettings({ followSystemTheme: next });
+    if (settings.vibration) {
+      hapticService.trigger('select');
+    }
+  };
+
+  const safeProfilePhotoUrl = ensureHttpsUrl(leaderboard.user?.photoURL);
+
+  const handleGoogleConnect = async () => {
+    if (settings.vibration) {
+      hapticService.trigger('select');
+    }
+    try {
+      const completed = await leaderboard.signInWithGoogle();
+      if (completed) {
+        void leaderboard.syncScore().catch(() => {});
+        showToast(
+          isArabic
+            ? 'تم ربط حساب Google ومزامنة بياناتك بنجاح'
+            : 'Google account connected and synced',
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(getGoogleAuthErrorMessage(err, isArabic), 'error');
+    }
+  };
+
+  const handleGoogleSyncNow = async () => {
+    if (settings.vibration) {
+      hapticService.trigger('select');
+    }
+    try {
+      await leaderboard.syncScore();
+      showToast(
+        isArabic ? 'تمت مزامنة بياناتك مع حساب Google' : 'Synced with your Google account',
+        'success'
+      );
+    } catch {
+      showToast(
+        isArabic ? 'تعذر المزامنة حالياً، تحقق من اتصال الإنترنت' : 'Unable to sync right now',
+        'error'
+      );
+    }
+  };
+
+  const handleGoogleSignOut = () => {
+    if (settings.vibration) {
+      hapticService.trigger('select');
+    }
+    showConfirm({
+      title: isArabic ? 'تسجيل الخروج' : 'Sign Out',
+      message: isArabic
+        ? 'هل أنت متأكد من تسجيل الخروج من حساب Google؟ ستبقى بياناتك محفوظة محلياً.'
+        : 'Are you sure you want to sign out of Google? Your local data stays saved.',
+      confirmText: isArabic ? 'متأكد' : 'Confirm',
+      cancelText: isArabic ? 'إلغاء' : 'Cancel',
+      destructive: true,
+      icon: 'logout',
+      onConfirm: async () => {
+        try {
+          await leaderboard.signOutUser();
+          showToast(
+            isArabic ? 'تم فصل حساب Google مع بقاء بياناتك محلياً' : 'Signed out of Google',
+            'info'
+          );
+        } catch {
+          showToast(
+            isArabic ? 'تعذر تسجيل الخروج حالياً' : 'Unable to sign out right now',
+            'error'
+          );
+        }
+      },
+    });
   };
 
   const handleShare = async () => {
@@ -185,93 +288,6 @@ export function SettingsPage({
     }
   };
 
-  const handleExport = () => {
-    try {
-      let adhanSettings: unknown = null;
-      const rawAdhan = storage.getItem('adhan_settings_v1');
-      if (rawAdhan) {
-        adhanSettings = JSON.parse(rawAdhan);
-      }
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        version: APP_VERSION,
-        settings,
-        dhikrList,
-        stats,
-        adhanSettings,
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], {
-        type: 'application/json',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `sabbah-backup-${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast(t('exportSuccess') || 'تم تصدير النسخة الاحتياطية بنجاح', 'success');
-    } catch {
-      showToast(t('exportError') || 'تعذر تصدير البيانات', 'error');
-    }
-  };
-
-  const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as {
-        settings?: Record<string, unknown>;
-        dhikrList?: unknown[];
-        stats?: unknown[];
-        adhanSettings?: Record<string, unknown> | null;
-      };
-      if (
-        !parsed ||
-        typeof parsed !== 'object' ||
-        (!parsed.settings && !parsed.dhikrList && !parsed.stats && !parsed.adhanSettings)
-      ) {
-        showToast(
-          isArabic ? 'ملف النسخة الاحتياطية غير صالح' : 'Invalid backup file format',
-          'error'
-        );
-        return;
-      }
-
-      showConfirm({
-        title: isArabic ? 'استعادة النسخة الاحتياطية' : 'Restore Backup',
-        message: isArabic
-          ? 'سيتم استبدال الإعدادات والإحصائيات الحالية ببيانات الملف المختار. هل تريد المتابعة؟'
-          : 'Current settings and statistics will be replaced with the selected backup. Continue?',
-        confirmText: isArabic ? 'استعادة' : 'Restore',
-        cancelText: t('cancel') || 'إلغاء',
-        onConfirm: () => {
-          importBackupData({
-            settings: parsed.settings as Partial<typeof settings> | undefined,
-            dhikrList: parsed.dhikrList as typeof dhikrList | undefined,
-            stats: parsed.stats as typeof stats | undefined,
-          });
-          if (parsed.adhanSettings && typeof parsed.adhanSettings === 'object') {
-            storage.setItem('adhan_settings_v1', JSON.stringify(parsed.adhanSettings));
-            window.dispatchEvent(new Event('sabbah-adhan-settings-sync'));
-          }
-          showToast(
-            isArabic ? 'تمت استعادة النسخة الاحتياطية بنجاح' : 'Backup restored successfully',
-            'success'
-          );
-        },
-      });
-    } catch {
-      showToast(
-        isArabic ? 'تعذر قراءة ملف النسخة الاحتياطية' : 'Could not read backup file',
-        'error'
-      );
-    }
-  };
-
   const handleToggleNotifications = async () => {
     const next = !settings.notifications;
     updateSettings({ notifications: next });
@@ -280,6 +296,7 @@ export function SettingsPage({
     }
 
     if (next) {
+      void registerNotificationServiceWorker();
       const perm = await requestNotificationPermission();
       setNotifPermission(perm);
       if (perm === 'granted') {
@@ -307,94 +324,13 @@ export function SettingsPage({
     }
   };
 
-  const handleSendTestNotification = async () => {
-    if (settings.vibration) {
-      hapticService.trigger('select');
-    }
-    if (!settings.notifications) {
-      showToast(
-        t('notificationsDisabledMessage') || 'يرجى تفعيل التذكيرات أولاً',
-        'info'
-      );
-      return;
-    }
-
-    const title = t('appName') || 'سبّح';
-    const body = t('morningReminderBody') || 'حان وقت أذكار الصباح والتسبيح';
-    const perm = await requestNotificationPermission();
-    setNotifPermission(perm);
-
-    const dispatchedNative = sendAppNotification({
-      title,
-      body,
-      tag: 'sabbah-test-notif',
-    });
-
-    showToast(body, dispatchedNative ? 'success' : 'info');
-  };
-
-  const handleToggleDailyTasbihReminder = async () => {
-    const next = !(settings.dailyTasbihReminderEnabled ?? true);
-    clearTodayReminderMarkers('dailyTasbih');
-    updateSettings({ dailyTasbihReminderEnabled: next });
-    if (settings.vibration) {
-      hapticService.trigger('select');
-    }
-
-    if (next) {
-      const perm = await requestNotificationPermission();
-      setNotifPermission(perm);
-      const timeLabel = settings.dailyTasbihReminderTime || '21:00';
-      showToast(
-        isArabic
-          ? perm === 'granted'
-            ? `تم ضبط التذكير اليومي للتسبيح الساعة ${timeLabel} مع تفعيل الإشعارات المحلية`
-            : `تم تفعيل التذكير اليومي للتسبيح الساعة ${timeLabel}`
-          : `Daily Tasbih reminder enabled at ${timeLabel}`,
-        'success'
-      );
-    } else {
-      showToast(
-        isArabic ? 'تم إيقاف التذكير اليومي للتسبيح' : 'Daily Tasbih reminder turned off',
-        'info'
-      );
-    }
-  };
-
-  const handleTestDailyTasbihReminder = async () => {
-    if (settings.vibration) {
-      hapticService.trigger('select');
-    }
-    const perm = await requestNotificationPermission();
-    setNotifPermission(perm);
-
-    const title = t('appName') || 'سبّح';
-    const body = isArabic
-      ? 'تذكير يومي للتسبيح: سبحان الله وبحمده، سبحان الله العظيم'
-      : 'Daily Tasbih Reminder: Take a peaceful moment for dhikr';
-
-    const dispatchedNative = sendAppNotification({
-      title,
-      body,
-      tag: 'sabbah-daily-tasbih-test',
-    });
-
-    showToast(
-      dispatchedNative
-        ? body
-        : isArabic
-          ? `${body} (تنبيه داخل التطبيق)`
-          : `${body} (in-app preview)`,
-      dispatchedNative ? 'success' : 'info'
-    );
-  };
-
   const handleResetSettings = () => {
     showConfirm({
       title: t('resetSettings') || 'إعادة ضبط الإعدادات',
       message: t('resetSettingsConfirm') || 'هل تريد استعادة الإعدادات الافتراضية؟',
       confirmText: t('resetButton') || 'استعادة',
       cancelText: t('cancel') || 'إلغاء',
+      icon: 'reset',
       onConfirm: () => {
         resetSettings();
         showToast(t('settingsResetSuccess') || 'تمت استعادة الإعدادات الافتراضية', 'success');
@@ -410,6 +346,7 @@ export function SettingsPage({
         : 'Restore the automatic snapshot saved before your last reset or backup restore?',
       confirmText: isArabic ? 'استعادة' : 'Rollback',
       cancelText: t('cancel') || 'إلغاء',
+      icon: 'reset',
       onConfirm: () => {
         const ok = rollbackLastSnapshot();
         showToast(
@@ -434,6 +371,7 @@ export function SettingsPage({
       confirmText: t('delete') || 'حذف',
       cancelText: t('cancel') || 'إلغاء',
       destructive: true,
+      icon: 'delete',
       onConfirm: () => {
         resetAllData();
         resetAllAdhkarCounts();
@@ -442,407 +380,899 @@ export function SettingsPage({
     });
   };
 
-  const switchTrackOff = isGolden ? '#332B18' : theme.isDarkLike ? '#353B4E' : '#CBD5E1';
-  const switchTrackOn = isGolden ? '#F5C451' : '#D4A853';
+  const switchTrackOff = isGolden
+    ? '#332B18'
+    : isDarkLike
+      ? 'rgba(255, 255, 255, 0.16)'
+      : 'rgba(27, 67, 50, 0.18)';
+  const switchTrackOn = isGolden ? '#F5C451' : theme.accent;
+
+  const perCountSetting = settings.hapticPerCountEnabled ?? true;
+  const perCountActive = settings.vibration && perCountSetting;
+  const currentInterval = Math.max(
+    1,
+    Math.min(1000, Math.round(settings.hapticCountInterval || 1))
+  );
+  const exitDhikrEnabled = settings.exitDhikrEnabled ?? true;
+  const exitDhikrPhraseId: ExitDhikrPhraseId = settings.exitDhikrPhraseId ?? 'rotate';
 
   return (
-    <div className="flex-1 flex flex-col pb-28">
+    <div className="flex-1 flex flex-col pb-20">
       <UnifiedHeader
         title={t('settings') || 'الإعدادات'}
         subtitle={t('customizeApp') || 'تخصيص المظهر والتفاعل والبيانات'}
       />
 
-      <main className="w-full max-w-[1040px] mx-auto px-4 flex-1 flex flex-col gap-5">
-        {/* User Profile Hero Card */}
-        <section>
-          <p className="text-xs font-extrabold px-1 mb-2" style={{ color: theme.textSecondary }}>
-            {isArabic ? 'الملف الشخصي' : 'Profile'}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (settings.vibration) {
-                hapticService.trigger('select');
-              }
-              setShowProfileModal(true);
-            }}
-            className="w-full rounded-3xl border p-4 sm:p-5 flex items-center justify-between gap-4 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer surface-card"
-            style={{ backgroundColor: cardBg, borderColor: theme.border }}
-            aria-label={isArabic ? 'فتح الملف الشخصي' : 'Open profile'}
-          >
-            <div className="flex items-center gap-4 min-w-0">
-              <div
-                className="w-14 h-14 rounded-2xl border flex items-center justify-center overflow-hidden shrink-0"
-                style={{
-                  backgroundColor: isGolden
-                    ? 'rgba(245, 196, 81, 0.16)'
-                    : 'rgba(212, 168, 83, 0.14)',
-                  borderColor: leaderboard.user ? theme.accent : theme.border,
-                  color: theme.accent,
-                }}
-              >
-                {leaderboard.user?.photoURL && !profilePhotoError ? (
-                  <img
-                    src={leaderboard.user.photoURL}
-                    alt={profileDisplayName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setProfilePhotoError(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User size={24} />
-                )}
-              </div>
-
-              <div className="text-start min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <p className="text-base font-extrabold truncate" style={{ color: theme.text }}>
-                    {profileDisplayName}
-                  </p>
-                  {leaderboard.myRank !== null && (
-                    <span
-                      className="text-xs font-extrabold tabular-nums"
-                      style={{ color: theme.accent }}
-                    >
-                      · {isArabic ? `المرتبة #${leaderboard.myRank}` : `Rank #${leaderboard.myRank}`}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs truncate mt-0.5" style={{ color: theme.textSecondary }}>
-                  {leaderboard.user?.email
-                    ? leaderboard.user.email
-                    : isArabic
-                      ? 'الهدف اليومي، السحابة، وإنجازات الذكر'
-                      : 'Daily goal, cloud sync & dhikr milestones'}
-                </p>
-                <div
-                  className="flex items-center gap-2.5 mt-1.5 text-[11px] font-bold tabular-nums"
-                  style={{ color: theme.textSecondary }}
-                >
-                  <span>
-                    {isArabic ? 'اليوم:' : 'Today:'} {todayStats.count}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Flame size={12} className="text-amber-500" />
-                    {streak} {t('days') || 'يوم'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <ChevronIcon size={18} color={theme.textSecondary} className="shrink-0" />
-          </button>
-        </section>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-          <div className="flex flex-col gap-5">
-        {/* Appearance Section */}
-        <section>
-          <p className="text-xs font-extrabold px-1 mb-2" style={{ color: theme.textSecondary }}>
-            {t('appearance') || 'المظهر'}
-          </p>
+      <main className="w-full max-w-4xl mx-auto px-3 sm:px-6 pt-1 flex-1 flex flex-col gap-3">
+        {/* Dominant Focal Anchor: Account & Daily Progress Hero */}
+        <section aria-label={isArabic ? 'الملف الشخصي' : 'Profile'}>
           <div
-            className="rounded-2xl border overflow-hidden divide-y surface-card"
+            className="rounded-2xl border p-3 surface-hero transition-colors relative overflow-hidden"
             style={{
               backgroundColor: cardBg,
               borderColor: theme.border,
+              backgroundImage: isGolden
+                ? 'radial-gradient(ellipse 85% 60% at 50% 0%, rgba(245, 196, 81, 0.12), transparent 68%)'
+                : isDarkLike
+                  ? 'radial-gradient(ellipse 85% 60% at 50% 0%, rgba(212, 168, 83, 0.11), transparent 68%)'
+                  : 'radial-gradient(ellipse 85% 60% at 50% 0%, rgba(212, 168, 83, 0.13), transparent 70%)',
+              boxShadow: isDarkLike
+                ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.22)'
+                : 'inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 10px 24px rgba(17, 42, 33, 0.06)',
             }}
           >
-            {/* 3-Way Theme Selector: Light / Dark / Golden */}
-            <div className="p-4" style={{ borderColor: theme.border }}>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center"
-                    style={{
-                      backgroundColor: isGolden
-                        ? 'rgba(245, 196, 81, 0.2)'
-                        : 'rgba(212, 168, 83, 0.16)',
-                      color: theme.accent,
-                    }}
-                  >
-                    {theme.mode === 'light' ? (
-                      <Sun size={18} />
-                    ) : theme.mode === 'golden' ? (
-                      <Sparkles size={18} />
-                    ) : (
-                      <Moon size={18} />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (settings.vibration) {
+                    hapticService.trigger('select');
+                  }
+                  setShowProfileModal(true);
+                }}
+                className="flex items-center gap-3 min-w-0 text-start cursor-pointer group flex-1 rounded-2xl focus-visible:outline-none"
+                aria-label={isArabic ? 'فتح الملف الشخصي' : 'Open profile'}
+              >
+                <div
+                  className="w-11 h-11 rounded-2xl border flex items-center justify-center overflow-hidden shrink-0 transition-transform duration-150 group-hover:scale-[1.03]"
+                  style={{
+                    backgroundColor: accentIconBg,
+                    borderColor: leaderboard.user ? theme.accent : theme.border,
+                    color: accentTextColor,
+                  }}
+                >
+                  {safeProfilePhotoUrl && !profilePhotoError ? (
+                    <img
+                      src={safeProfilePhotoUrl}
+                      alt={profileDisplayName}
+                      referrerPolicy="no-referrer"
+                      onError={() => setProfilePhotoError(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User size={19} strokeWidth={2} />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2
+                      className="text-base sm:text-lg font-extrabold truncate heading-balance"
+                      style={{ color: theme.text }}
+                    >
+                      {profileDisplayName}
+                    </h2>
+                    {leaderboard.myRank !== null && (
+                      <span
+                        className="text-xs font-extrabold tabular-nums"
+                        style={{ color: accentTextColor }}
+                      >
+                        ·{' '}
+                        {isArabic
+                          ? `المرتبة #${leaderboard.myRank}`
+                          : `Rank #${leaderboard.myRank}`}
+                      </span>
                     )}
                   </div>
-                  <div>
-                    <p className="text-sm font-bold" style={{ color: theme.text }}>
-                      {t('theme') || 'سمة التطبيق'}
-                    </p>
-                    <p className="text-xs" style={{ color: theme.textSecondary }}>
-                      {themeOptions.find((o) => o.id === theme.mode)?.label}
-                    </p>
+
+                  <p className="text-xs truncate mt-0.5" style={{ color: theme.textSecondary }}>
+                    {leaderboard.user
+                      ? isArabic
+                        ? 'المزامنة السحابية مفعّلة'
+                        : 'Cloud sync active'
+                      : isArabic
+                        ? 'ملف محلي · اربط حساب Google لحفظ التقدم سحابياً'
+                        : 'Local profile · Connect Google for cloud sync'}
+                  </p>
+
+                  {/* Clean unboxed stat line with typographic separators */}
+                  <div
+                    className="flex items-center gap-2.5 flex-wrap mt-2 text-xs font-bold tabular-nums"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    <span>
+                      {isArabic ? 'اليوم:' : 'Today:'}{' '}
+                      <strong style={{ color: theme.text }}>
+                        {todayStats.count} / {dailyGoal}
+                      </strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Flame size={13} style={{ color: accentTextColor }} />
+                      <strong style={{ color: theme.text }}>{streak}</strong>{' '}
+                      {t('days') || 'يوم'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {isArabic ? 'الإجمالي:' : 'Total:'}{' '}
+                      <strong style={{ color: theme.text }}>
+                        {totalCount.toLocaleString('en-US')}
+                      </strong>
+                    </span>
                   </div>
                 </div>
-              </div>
+              </button>
 
-              <div
-                className="grid grid-cols-3 gap-2.5"
-                role="radiogroup"
-                aria-label={t('theme') || 'سمة التطبيق'}
-              >
-                {themeOptions.map((opt) => {
-                  const active = theme.mode === opt.id;
-                  const Icon = opt.Icon;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => handleSelectTheme(opt.id)}
-                      className="relative flex flex-col items-center gap-1.5 p-3 rounded-2xl border-2 transition-all cursor-pointer"
-                      style={{
-                        backgroundColor: opt.swatchBg,
-                        borderColor: active ? opt.swatchBorder : theme.border,
-                        color: opt.swatchText,
-                        boxShadow: active ? `0 0 0 2px ${opt.swatchBorder}33` : undefined,
-                      }}
-                    >
-                      {active && (
-                        <span
-                          className="absolute top-2 right-2 w-4 h-4 rounded-full flex items-center justify-center"
-                          style={{
-                            backgroundColor: opt.swatchBorder,
-                            color: opt.id === 'light' ? '#FFFFFF' : '#0B0A07',
-                          }}
-                        >
-                          <Check size={10} strokeWidth={3} />
-                        </span>
-                      )}
-                      <Icon size={20} color={opt.swatchText} />
-                      <span className="text-xs font-extrabold">{opt.label}</span>
-                      <span className="text-[10px] opacity-80 truncate max-w-full">
-                        {opt.desc}
-                      </span>
-                    </button>
-                  );
-                })}
+              {/* Quick contextual actions in natural 1-line row */}
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (settings.vibration) {
+                      hapticService.trigger('select');
+                    }
+                    setShowLeaderboardModal(true);
+                    if (leaderboard.user) {
+                      void leaderboard.syncScore().catch(() => {});
+                    }
+                  }}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${rowHoverClass} cursor-pointer whitespace-nowrap shrink-0`}
+                  style={{
+                    borderColor: theme.border,
+                    color: theme.text,
+                    backgroundColor: neutralIconBg,
+                  }}
+                >
+                  <Trophy size={14} style={{ color: accentTextColor }} />
+                  <span>{isArabic ? 'المتصدرون' : 'Leaderboard'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (settings.vibration) {
+                      hapticService.trigger('select');
+                    }
+                    setShowProfileModal(true);
+                  }}
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0"
+                  style={{
+                    backgroundColor: activeSegmentBg,
+                    color: activeSegmentText,
+                  }}
+                >
+                  <span>{isArabic ? 'الملف الشخصي' : 'Profile'}</span>
+                  <ChevronIcon size={14} />
+                </button>
               </div>
             </div>
 
-            {/* Color & Background Theme */}
-            <button
-              type="button"
-              onClick={() => setShowThemePicker(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#2D8B6F]/15 text-[#2D8B6F] flex items-center justify-center">
-                  <Palette size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('colorTheme') || 'ألوان وخلفيات التطبيق'}
-                  </p>
-                  <p className="text-xs" style={{ color: theme.textSecondary }}>
-                    {t('customizeAppearance') || 'تخصيص الألوان وصورة الخلفية'}
-                  </p>
-                </div>
+            {/* Subtle integrated daily goal progress hairline */}
+            <div className="mt-3 pt-2.5 border-t flex items-center gap-2.5" style={{ borderColor: theme.border }}>
+              <span
+                className="text-[10.5px] font-bold shrink-0 whitespace-nowrap"
+                style={{ color: theme.textSecondary }}
+              >
+                {isArabic ? 'الهدف اليومي' : 'Daily Goal'}
+              </span>
+              <div
+                className="flex-1 h-1.5 rounded-full overflow-hidden"
+                style={{ backgroundColor: segmentedBg }}
+                role="progressbar"
+                aria-valuenow={goalPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${goalPct}%`,
+                    backgroundColor: theme.accent,
+                  }}
+                />
               </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
+              <span
+                className="text-[10.5px] font-extrabold tabular-nums shrink-0"
+                style={{ color: accentTextColor }}
+              >
+                {goalPct}%
+              </span>
+            </div>
 
-            {/* Compass Style */}
-            <button
-              type="button"
-              onClick={() => setShowCompassPicker(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#3777A8]/15 text-[#3777A8] flex items-center justify-center">
-                  <Compass size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('compassAppearance') || 'مظهر بوصلة القبلة'}
-                  </p>
-                </div>
-              </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
+            {/* Direct Google Account Link & Cloud Sync Bar */}
+            {leaderboard.authReady && (
+              <div
+                className="mt-2.5 pt-2.5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                style={{ borderColor: theme.border }}
+              >
+                {leaderboard.user ? (
+                  <div className="flex items-center justify-between gap-2 w-full flex-wrap">
+                    <div
+                      className="w-8 h-8 rounded-xl border inline-flex items-center justify-center shrink-0"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: neutralIconBg,
+                      }}
+                      aria-label={isArabic ? 'حساب Google' : 'Google Account'}
+                      title={isArabic ? 'حساب Google' : 'Google Account'}
+                    >
+                      <GoogleMarkIcon size={15} />
+                    </div>
 
-            {/* Language */}
-            <button
-              type="button"
-              onClick={() => setShowLangPicker(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#7656A8]/15 text-[#7656A8] flex items-center justify-center">
-                  <Globe size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('language') || 'اللغة'}
-                  </p>
-                  <p className="text-xs" style={{ color: theme.textSecondary }}>
-                    {activeLangName}
-                  </p>
-                </div>
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleGoogleSyncNow()}
+                        disabled={leaderboard.isSyncing}
+                        className={`w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-colors ${rowHoverClass} disabled:opacity-50 cursor-pointer shrink-0`}
+                        style={{
+                          borderColor: theme.border,
+                          color: theme.text,
+                          backgroundColor: neutralIconBg,
+                        }}
+                        aria-label={isArabic ? 'مزامنة' : 'Sync'}
+                        title={isArabic ? 'مزامنة' : 'Sync'}
+                      >
+                        <RefreshCw
+                          size={14}
+                          className={leaderboard.isSyncing ? 'animate-spin' : undefined}
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleGoogleConnect()}
+                        disabled={leaderboard.isSigningIn}
+                        className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${rowHoverClass} disabled:opacity-50 cursor-pointer whitespace-nowrap`}
+                        style={{
+                          borderColor: theme.border,
+                          color: accentTextColor,
+                          backgroundColor: neutralIconBg,
+                        }}
+                      >
+                        {leaderboard.isSigningIn ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <UserPlus size={12} />
+                        )}
+                        <span>{isArabic ? 'تبديل الحساب' : 'Switch'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleGoogleSignOut}
+                        className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${rowHoverClass} cursor-pointer whitespace-nowrap`}
+                        style={{
+                          borderColor: theme.border,
+                          color: theme.textSecondary,
+                        }}
+                        aria-label={isArabic ? 'تسجيل الخروج' : 'Sign Out'}
+                        title={isArabic ? 'تسجيل الخروج' : 'Sign Out'}
+                      >
+                        <LogOut size={13} />
+                        <span>{isArabic ? 'خروج' : 'Sign Out'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GoogleMarkIcon size={15} />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold truncate" style={{ color: theme.text }}>
+                          {isArabic ? 'ربط بحساب Google' : 'Connect Google Account'}
+                        </p>
+                        <p className="text-[10.5px] truncate" style={{ color: theme.textSecondary }}>
+                          {leaderboard.errorMessage ||
+                            (isArabic
+                              ? 'لحفظ تسبيحاتك وإحصائياتك في السحابة والمنافسة في المتصدرين'
+                              : 'Save your stats across devices & join the leaderboard')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleConnect()}
+                      disabled={leaderboard.isSigningIn}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-[0.98] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: isDarkLike ? 'rgba(255,255,255,0.22)' : 'rgba(27,67,50,0.16)',
+                        color: '#1F2937',
+                      }}
+                    >
+                      {leaderboard.isSigningIn ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <GoogleMarkIcon size={15} />
+                      )}
+                      <span>
+                        {isArabic ? 'ربط بحساب Google' : 'Sign in with Google'}
+                      </span>
+                    </button>
+                  </>
+                )}
               </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
+            )}
           </div>
         </section>
 
-        {/* Interaction & Stats */}
-        <section>
-          <p className="text-xs font-extrabold px-1 mb-2" style={{ color: theme.textSecondary }}>
-            {t('interaction') || 'التفاعل والإحصائيات'}
-          </p>
-          <div
-            className="rounded-2xl border overflow-hidden divide-y surface-card"
-            style={{ backgroundColor: cardBg, borderColor: theme.border }}
-          >
-            {/* Statistics */}
-            <button
-              type="button"
-              onClick={onOpenStatistics}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center"
-                  style={{
-                    backgroundColor: 'rgba(212, 168, 83, 0.16)',
-                    color: theme.accent,
-                  }}
+        {/* Balanced 2-Column Desktop Grid / Single-Column Mobile Stack */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+          {/* Column 1: Appearance & Tactile Interaction */}
+          <div className="flex flex-col gap-3">
+            {/* Appearance Section */}
+            <section>
+              <div className="flex items-baseline justify-between px-1 mb-2.5">
+                <h3
+                  className="text-xs font-extrabold tracking-wide"
+                  style={{ color: theme.textSecondary }}
                 >
-                  <BarChart3 size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('statistics') || 'الإحصائيات اليومية'}
-                  </p>
-                </div>
+                  {t('appearance') || 'المظهر واللغة'}
+                </h3>
+                <span className="text-[11px] font-medium" style={{ color: theme.textSecondary }}>
+                  {darkModeLabel} · {activeLangName}
+                </span>
               </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
 
-            {/* Sound toggle */}
-            <div
-              className="px-4 py-3.5 flex items-center justify-between gap-3"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#238A86]/15 text-[#238A86] flex items-center justify-center">
-                  <Volume2 size={18} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('sound') || 'صوت التسبيح'}
-                  </p>
-                  <p className="text-xs" style={{ color: theme.textSecondary }}>
-                    {t('soundOnInteraction') || 'تفعيل صوت النقر عند التسبيح'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.sound}
-                onClick={() => updateSettings({ sound: !settings.sound })}
-                className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center ${
-                  settings.sound ? 'justify-end' : 'justify-start'
-                }`}
+              <div
+                className="rounded-2xl border overflow-hidden divide-y surface-card"
                 style={{
-                  backgroundColor: settings.sound ? switchTrackOn : switchTrackOff,
+                  backgroundColor: cardBg,
+                  borderColor: theme.border,
                 }}
               >
-                <span className="w-5 h-5 rounded-full bg-white shadow" />
-              </button>
-            </div>
+                {/* Dark Mode Switch + Inset Auto-follow Device Row */}
+                <div className="px-3 py-2.5 flex flex-col gap-2.5" style={{ borderColor: theme.border }}>
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AppearanceHeaderIcon
+                        mode={theme.mode}
+                        accent={theme.accent}
+                        isDarkLike={isDarkLike}
+                        size={26}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                          {isArabic ? 'الوضع الداكن' : 'Dark Mode'}
+                        </p>
+                        <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                          {followSystemTheme
+                            ? isArabic
+                              ? isDarkLike
+                                ? 'تلقائي حسب الجهاز (داكن الآن)'
+                                : 'تلقائي حسب الجهاز (فاتح الآن)'
+                              : isDarkLike
+                                ? 'Auto · Following device (Dark)'
+                                : 'Auto · Following device (Light)'
+                            : isDarkLike
+                              ? isArabic
+                                ? 'مفعّل — مظهر ليلي مريح للعين'
+                                : 'Enabled — Restful night palette'
+                              : isArabic
+                                ? 'معطّل — مظهر نهاري دافئ'
+                                : 'Off — Warm daylight palette'}
+                        </p>
+                      </div>
+                    </div>
 
-            {/* Vibration toggle, per-count feedback & intensity */}
-            <div
-              className="px-4 py-3.5 flex flex-col gap-3"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#B85D78]/15 text-[#B85D78] flex items-center justify-center">
-                    <Smartphone size={18} />
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isDarkLike}
+                      aria-label={isArabic ? 'الوضع الداكن' : 'Dark Mode'}
+                      onClick={handleToggleDarkMode}
+                      className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <span
+                        className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                          isDarkLike ? 'justify-end' : 'justify-start'
+                        }`}
+                        style={{
+                          backgroundColor: isDarkLike ? switchTrackOn : switchTrackOff,
+                        }}
+                      >
+                        <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
                   </div>
-                  <div>
-                    <p className="text-sm font-bold" style={{ color: theme.text }}>
-                      {t('vibration') || 'الاهتزاز'}
-                    </p>
-                    <p className="text-xs" style={{ color: theme.textSecondary }}>
-                      {t('vibrationOnTap') || 'تفعيل الردود الاهتزازية اللمسية للتطبيق'}
-                    </p>
+
+                  {/* Inset Auto-follow Device Theme Sub-row */}
+                  <div
+                    className="ps-9 flex items-center justify-between gap-2.5 pt-2.5 border-t"
+                    style={{ borderColor: theme.border }}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold" style={{ color: theme.text }}>
+                        {isArabic ? 'التبديل التلقائي حسب الجهاز' : 'Auto-follow Device Theme'}
+                      </p>
+                      <p
+                        className="text-[10.5px] leading-snug mt-0.5"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        {isArabic
+                          ? 'مطابقة مظهر النظام ليلاً ونهاراً تلقائياً'
+                          : 'Sync automatically with system light & dark schedule'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={followSystemTheme}
+                      aria-label={
+                        isArabic ? 'التبديل التلقائي حسب الجهاز' : 'Auto-follow Device Theme'
+                      }
+                      onClick={handleToggleFollowSystemTheme}
+                      className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <span
+                        className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                          followSystemTheme ? 'justify-end' : 'justify-start'
+                        }`}
+                        style={{
+                          backgroundColor: followSystemTheme ? switchTrackOn : switchTrackOff,
+                        }}
+                      >
+                        <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
                   </div>
                 </div>
+
+                {/* Color & Background Theme */}
+                {(() => {
+                  const activeChar = getTasbihCharacter(settings.tasbihCharacterId);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setShowThemePicker(true)}
+                      className={`w-full min-h-[48px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                      style={{ borderColor: theme.border }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AppearancePaletteIcon
+                          accent={theme.accent}
+                          isDarkLike={isDarkLike}
+                          size={30}
+                        />
+                        <div className="text-start min-w-0">
+                          <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                            {t('colorTheme') || 'ألوان وخلفيات التطبيق'}
+                          </p>
+                          <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                            {isArabic
+                              ? `الألوان والخلفية · الشخصية: ${activeChar.nameAr}`
+                              : `Colors, background · Character: ${activeChar.nameEn}`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <TasbihCharacterPreview
+                          characterId={activeChar.id}
+                          isDarkLike={isDarkLike}
+                          size={30}
+                        />
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border"
+                          style={{
+                            backgroundColor: theme.accent,
+                            borderColor: theme.border,
+                          }}
+                          aria-hidden="true"
+                        />
+                        <ChevronIcon size={16} color={theme.textSecondary} />
+                      </div>
+                    </button>
+                  );
+                })()}
+
+                {/* Compass Style */}
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={settings.vibration}
-                  aria-label={t('vibration') || 'الاهتزاز'}
-                  onClick={() => {
-                    const next = !settings.vibration;
-                    updateSettings({ vibration: next });
-                    if (next) {
-                      hapticService.trigger('tap', settings.vibrationIntensity || 'medium');
-                    } else {
-                      hapticService.cancel();
-                    }
-                  }}
-                  className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center shrink-0 ${
-                    settings.vibration ? 'justify-end' : 'justify-start'
-                  }`}
-                  style={{
-                    backgroundColor: settings.vibration ? switchTrackOn : switchTrackOff,
-                  }}
+                  onClick={() => setShowCompassPicker(true)}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
                 >
-                  <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <CompassAppearanceIcon isDarkLike={isDarkLike} size={30} />
+                    <div className="text-start min-w-0">
+                      <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                        {t('compassAppearance') || 'مظهر بوصلة القبلة'}
+                      </p>
+                      <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                        {isArabic ? 'تخصيص شكل عقرب وإطار القبلة' : 'Customize Qibla compass dial'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </button>
+
+                {/* Language */}
+                <button
+                  type="button"
+                  onClick={() => setShowLangPicker(true)}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: neutralIconBg,
+                        borderColor: neutralIconBorder,
+                        color: neutralIconColor,
+                      }}
+                    >
+                      <Globe size={16} />
+                    </div>
+                    <div className="text-start min-w-0">
+                      <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                        {t('language') || 'اللغة'}
+                      </p>
+                      <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                        {activeLangName}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
                 </button>
               </div>
+            </section>
 
-              {(() => {
-                const perCountSetting = settings.hapticPerCountEnabled ?? true;
-                const perCountActive = settings.vibration && perCountSetting;
-                const currentInterval = Math.max(
-                  1,
-                  Math.min(1000, Math.round(settings.hapticCountInterval || 1))
-                );
-                return (
-                  <div
-                    className="rounded-xl p-3.5 flex flex-col gap-3"
-                    style={{
-                      backgroundColor: theme.cardElevated,
-                    }}
+            {/* Interaction, Sound & Haptics */}
+            <section>
+              <div className="flex items-baseline justify-between px-1 mb-2">
+                <h3
+                  className="text-xs font-extrabold tracking-wide"
+                  style={{ color: theme.textSecondary }}
+                >
+                  {t('interaction') || 'التفاعل والإحصائيات'}
+                </h3>
+              </div>
+
+              <div
+                className="rounded-2xl border overflow-hidden divide-y surface-card"
+                style={{ backgroundColor: cardBg, borderColor: theme.border }}
+              >
+                {/* Statistics */}
+                <button
+                  type="button"
+                  onClick={onOpenStatistics}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: accentIconBg,
+                        borderColor: `${theme.accent}33`,
+                        color: accentTextColor,
+                      }}
+                    >
+                      <BarChart3 size={16} />
+                    </div>
+                    <div className="text-start min-w-0">
+                      <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                        {t('statistics') || 'الإحصائيات اليومية'}
+                      </p>
+                      <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                        {isArabic ? 'سجل الأذكار والتقدم الأسبوعي' : 'Weekly dhikr history & charts'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </button>
+
+                {/* Sound Toggle */}
+                <div
+                  className="min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5"
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: neutralIconBg,
+                        borderColor: neutralIconBorder,
+                        color: neutralIconColor,
+                      }}
+                    >
+                      <Volume2 size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                        {t('sound') || 'صوت التسبيح'}
+                      </p>
+                      <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                        {t('soundOnInteraction') || 'تفعيل صوت النقر عند التسبيح'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.sound}
+                    aria-label={t('sound') || 'صوت التسبيح'}
+                    onClick={() => updateSettings({ sound: !settings.sound })}
+                    className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
                   >
-                    {/* Per-count haptic feedback toggle */}
-                    <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                        settings.sound ? 'justify-end' : 'justify-start'
+                      }`}
+                      style={{
+                        backgroundColor: settings.sound ? switchTrackOn : switchTrackOff,
+                      }}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                    </span>
+                  </button>
+                </div>
+
+                {/* Speak Dhikr on App Exit */}
+                <div className="px-3 py-2.5 flex flex-col gap-2.5" style={{ borderColor: theme.border }}>
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                        style={
+                          exitDhikrEnabled
+                            ? {
+                                backgroundColor: accentIconBg,
+                                borderColor: `${theme.accent}33`,
+                                color: accentTextColor,
+                              }
+                            : {
+                                backgroundColor: neutralIconBg,
+                                borderColor: neutralIconBorder,
+                                color: neutralIconColor,
+                              }
+                        }
+                      >
+                        <AudioLines size={16} />
+                      </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-extrabold" style={{ color: theme.text }}>
+                        <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                          {isArabic ? 'نطق الذكر عند الخروج من التطبيق' : 'Speak Dhikr on App Exit'}
+                        </p>
+                        <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                          {isArabic
+                            ? 'ينطق الهاتف «سبحان الله» وغيرها عند مغادرة التطبيق'
+                            : 'Phone speaks SubhanAllah & adhkar when leaving the app'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={exitDhikrEnabled}
+                      aria-label={
+                        isArabic ? 'نطق الذكر عند الخروج من التطبيق' : 'Speak Dhikr on App Exit'
+                      }
+                      onClick={() => {
+                        const next = !exitDhikrEnabled;
+                        updateSettings({ exitDhikrEnabled: next });
+                        unlockExitDhikrSpeech();
+                        if (settings.vibration) {
+                          hapticService.trigger('select');
+                        }
+                        if (next) {
+                          const res = speakExitDhikr({
+                            enabled: true,
+                            phraseId: exitDhikrPhraseId,
+                            activeDhikrArabic: activeDhikr?.arabicText,
+                            bypassCooldown: true,
+                          });
+                          if (res.text) {
+                            showToast(
+                              isArabic ? `سيتم النطق بـ: ${res.text}` : `Exit speech active: ${res.text}`,
+                              'success'
+                            );
+                          }
+                        }
+                      }}
+                      className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <span
+                        className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                          exitDhikrEnabled ? 'justify-end' : 'justify-start'
+                        }`}
+                        style={{
+                          backgroundColor: exitDhikrEnabled ? switchTrackOn : switchTrackOff,
+                        }}
+                      >
+                        <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
+                  </div>
+
+                  {exitDhikrEnabled && (
+                    <div
+                      className="ps-12 flex flex-col gap-2.5 pt-3 border-t"
+                      style={{ borderColor: theme.border }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-[11px] font-bold"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          {isArabic ? 'الذكر المنطوق عند المغادرة' : 'Spoken Phrase on Exit'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            unlockExitDhikrSpeech();
+                            const result = speakExitDhikr({
+                              enabled: true,
+                              phraseId: exitDhikrPhraseId,
+                              activeDhikrArabic: activeDhikr?.arabicText,
+                              bypassCooldown: true,
+                            });
+                            if (result.spoken && result.text) {
+                              showToast(
+                                isArabic ? `جاري النطق: ${result.text}` : `Speaking: ${result.text}`,
+                                'info'
+                              );
+                            } else {
+                              showToast(
+                                isArabic
+                                  ? 'ميزة النطق الصوتي غير مدعومة في هذا المتصفح'
+                                  : 'Speech synthesis is not supported on this browser',
+                                'info'
+                              );
+                            }
+                          }}
+                          className="text-[11px] font-extrabold hover:underline cursor-pointer"
+                          style={{ color: accentTextColor }}
+                        >
+                          {isArabic ? 'تجربة النطق الآن' : 'Test Exit Speech'}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {EXIT_DHIKR_OPTIONS.map((option) => {
+                          const active = exitDhikrPhraseId === option.id;
+                          const isFullRow = option.id === 'rotate' || option.id === 'subhanallah_wabihamdihi';
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              onClick={() => {
+                                updateSettings({ exitDhikrPhraseId: option.id });
+                                unlockExitDhikrSpeech();
+                                if (settings.vibration) {
+                                  hapticService.trigger('select');
+                                }
+                                speakExitDhikr({
+                                  enabled: true,
+                                  phraseId: option.id,
+                                  activeDhikrArabic: activeDhikr?.arabicText,
+                                  bypassCooldown: true,
+                                });
+                              }}
+                              className={`min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer truncate ${
+                                isFullRow ? 'col-span-2' : ''
+                              }`}
+                              style={
+                                active
+                                  ? {
+                                      backgroundColor: activeSegmentBg,
+                                      borderColor: activeSegmentBg,
+                                      color: activeSegmentText,
+                                    }
+                                  : {
+                                      backgroundColor: segmentedBg,
+                                      borderColor: theme.border,
+                                      color: theme.textSecondary,
+                                    }
+                              }
+                            >
+                              {isArabic ? option.labelAr : option.labelEn}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Vibration & Haptic Controls (flattened with clean inset hairlines) */}
+                <div className="px-3 py-2.5 flex flex-col gap-2.5" style={{ borderColor: theme.border }}>
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: neutralIconBg,
+                          borderColor: neutralIconBorder,
+                          color: neutralIconColor,
+                        }}
+                      >
+                        <Smartphone size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                          {t('vibration') || 'الاهتزاز'}
+                        </p>
+                        <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                          {t('vibrationOnTap') || 'تفعيل الردود الاهتزازية اللمسية للتطبيق'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.vibration}
+                      aria-label={t('vibration') || 'الاهتزاز'}
+                      onClick={() => {
+                        const next = !settings.vibration;
+                        updateSettings({ vibration: next });
+                        if (next) {
+                          hapticService.trigger('tap', settings.vibrationIntensity || 'medium');
+                        } else {
+                          hapticService.cancel();
+                        }
+                      }}
+                      className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <span
+                        className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                          settings.vibration ? 'justify-end' : 'justify-start'
+                        }`}
+                        style={{
+                          backgroundColor: settings.vibration ? switchTrackOn : switchTrackOff,
+                        }}
+                      >
+                        <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Inset Sub-controls (no nested card box) */}
+                  <div
+                    className="ps-10 flex flex-col gap-2.5 pt-2.5 border-t"
+                    style={{ borderColor: theme.border }}
+                  >
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold" style={{ color: theme.text }}>
                           {isArabic
                             ? 'الاهتزاز لكل عدد من التسبيحات'
                             : 'Haptic Feedback per Tasbih Count'}
                         </p>
-                        <p className="text-[11px] leading-snug mt-0.5" style={{ color: theme.textSecondary }}>
+                        <p
+                          className="text-[10.5px] leading-snug mt-0.5"
+                          style={{ color: theme.textSecondary }}
+                        >
                           {!perCountActive
                             ? isArabic
-                              ? 'معطّل أثناء العد (يبقى الاهتزاز عند إتمام الهدف فقط عند تفعيل الاهتزاز)'
-                              : 'Off while counting (vibrates only on goal completion when vibration is enabled)'
+                              ? 'معطّل أثناء العد (يهتز عند إتمام الهدف فقط)'
+                              : 'Off while counting (goal completion only)'
                             : currentInterval === 1
                               ? isArabic
                                 ? 'اهتزاز لمسي لطيف مع كل تسبيحة واحدة'
-                                : 'Gentle tactile feedback on every single tasbih'
+                                : 'Tactile feedback on every single tasbih'
                               : isArabic
                                 ? `اهتزاز لمسي كل ${currentInterval} تسبيحة وعند إتمام الهدف`
-                                : `Tactile feedback every ${currentInterval} tasbihat and on goal completion`}
+                                : `Every ${currentInterval} counts and on completion`}
                         </p>
                       </div>
+
                       <button
                         type="button"
                         role="switch"
@@ -863,25 +1293,29 @@ export function SettingsPage({
                             updateSettings({ hapticPerCountEnabled: false });
                           }
                         }}
-                        className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center shrink-0 ${
-                          perCountActive ? 'justify-end' : 'justify-start'
-                        }`}
-                        style={{
-                          backgroundColor: perCountActive ? switchTrackOn : switchTrackOff,
-                        }}
+                        className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
                       >
-                        <span className="w-5 h-5 rounded-full bg-white shadow" />
+                        <span
+                          className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                            perCountActive ? 'justify-end' : 'justify-start'
+                          }`}
+                          style={{
+                            backgroundColor: perCountActive ? switchTrackOn : switchTrackOff,
+                          }}
+                        >
+                          <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                        </span>
                       </button>
                     </div>
 
                     {perCountActive && (
-                      <div
-                        className="pt-2.5 border-t flex flex-col gap-2"
-                        style={{ borderColor: theme.border }}
-                      >
+                      <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
-                            {isArabic ? 'التكرار: الاهتزاز كل' : 'Frequency: Vibrate every'}
+                          <span
+                            className="text-[10.5px] font-bold"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {isArabic ? 'التكرار كل' : 'Frequency every'}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <input
@@ -900,20 +1334,26 @@ export function SettingsPage({
                                   });
                                 }
                               }}
-                              className="w-16 h-8 px-2 rounded-lg border text-xs font-extrabold text-center tabular-nums focus:outline-none"
+                              className="w-14 h-7 px-2 rounded-lg border text-xs font-extrabold text-center tabular-nums focus:outline-none"
                               style={{
-                                backgroundColor: cardBg,
+                                backgroundColor: segmentedBg,
                                 borderColor: theme.border,
                                 color: theme.text,
                               }}
                             />
-                            <span className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                            <span
+                              className="text-[10.5px] font-bold"
+                              style={{ color: theme.textSecondary }}
+                            >
                               {isArabic ? 'تسبيحة' : 'counts'}
                             </span>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-5 gap-1.5">
+                        <div
+                          className="grid grid-cols-5 gap-1 p-1 rounded-xl"
+                          style={{ backgroundColor: segmentedBg }}
+                        >
                           {[1, 5, 10, 33, 100].map((preset) => {
                             const active = currentInterval === preset;
                             return (
@@ -927,26 +1367,19 @@ export function SettingsPage({
                                     settings.vibrationIntensity || 'medium'
                                   );
                                 }}
-                                className="min-h-[36px] rounded-lg border text-xs font-extrabold tabular-nums transition-colors cursor-pointer"
+                                className="min-h-[30px] rounded-lg text-[11px] font-extrabold tabular-nums transition-colors cursor-pointer whitespace-nowrap"
                                 style={
                                   active
                                     ? {
-                                        backgroundColor: isGolden ? '#F5C451' : '#D4A853',
-                                        color: isGolden ? '#0B0A07' : '#173B2D',
-                                        borderColor: isGolden ? '#F5C451' : '#D4A853',
+                                        backgroundColor: activeSegmentBg,
+                                        color: activeSegmentText,
                                       }
                                     : {
-                                        backgroundColor: cardBg,
-                                        color: theme.text,
-                                        borderColor: theme.border,
+                                        color: theme.textSecondary,
                                       }
                                 }
                               >
-                                {preset === 1
-                                  ? isArabic
-                                    ? 'كل ١'
-                                    : '1'
-                                  : preset}
+                                {preset === 1 ? (isArabic ? 'كل ١' : '1') : preset}
                               </button>
                             );
                           })}
@@ -955,12 +1388,12 @@ export function SettingsPage({
                     )}
 
                     {settings.vibration && (
-                      <div
-                        className="pt-2.5 border-t flex flex-col gap-2"
-                        style={{ borderColor: theme.border }}
-                      >
+                      <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
+                          <span
+                            className="text-[10.5px] font-bold"
+                            style={{ color: theme.textSecondary }}
+                          >
                             {isArabic ? 'قوة الاهتزاز' : 'Haptic Intensity'}
                           </span>
                           <button
@@ -979,14 +1412,17 @@ export function SettingsPage({
                                 );
                               }
                             }}
-                            className="text-[11px] font-extrabold hover:underline cursor-pointer"
-                            style={{ color: theme.accent }}
+                            className="text-[10.5px] font-extrabold hover:underline cursor-pointer"
+                            style={{ color: accentTextColor }}
                           >
                             {isArabic ? 'تجربة الاهتزاز' : 'Test Haptic'}
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div
+                          className="grid grid-cols-3 gap-1 p-1 rounded-xl"
+                          style={{ backgroundColor: segmentedBg }}
+                        >
                           {(
                             [
                               { id: 'light', label: isArabic ? 'خفيف' : 'Light' },
@@ -1004,18 +1440,15 @@ export function SettingsPage({
                                   hapticService.setIntensity(opt.id);
                                   hapticService.trigger('tap', opt.id);
                                 }}
-                                className="min-h-[36px] rounded-lg border text-xs font-extrabold transition-colors cursor-pointer"
+                                className="min-h-[30px] rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                                 style={
                                   active
                                     ? {
-                                        backgroundColor: isGolden ? '#F5C451' : '#D4A853',
-                                        color: isGolden ? '#0B0A07' : '#173B2D',
-                                        borderColor: isGolden ? '#F5C451' : '#D4A853',
+                                        backgroundColor: activeSegmentBg,
+                                        color: activeSegmentText,
                                       }
                                     : {
-                                        backgroundColor: cardBg,
-                                        color: theme.text,
-                                        borderColor: theme.border,
+                                        color: theme.textSecondary,
                                       }
                                 }
                               >
@@ -1027,565 +1460,382 @@ export function SettingsPage({
                       </div>
                     )}
                   </div>
-                );
-              })()}
-            </div>
+                </div>
+              </div>
+            </section>
+          </div>
 
-            {/* Notifications toggle + Preview + Daily Schedule */}
-            <div className="px-4 py-3.5 flex flex-col gap-3" style={{ borderColor: theme.border }}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+          {/* Column 2: Reminders, Data Management & Support */}
+          <div className="flex flex-col gap-3">
+            {/* Dedicated Reminders & Notifications Section */}
+            <section>
+              <div className="flex items-baseline justify-between px-1 mb-2">
+                <h3
+                  className="text-xs font-extrabold tracking-wide"
+                  style={{ color: theme.textSecondary }}
+                >
+                  {t('notifications') || 'التذكيرات والمواعيد'}
+                </h3>
+                <span className="text-[10.5px] font-medium" style={{ color: theme.textSecondary }}>
+                  {settings.notifications
+                    ? isArabic
+                      ? 'مفعّلة'
+                      : 'Active'
+                    : isArabic
+                      ? 'متوقفة'
+                      : 'Paused'}
+                </span>
+              </div>
+
+              <div
+                className="rounded-2xl border overflow-hidden divide-y surface-card"
+                style={{ backgroundColor: cardBg, borderColor: theme.border }}
+              >
+                {/* Adhkar Morning & Evening Notifications */}
+                <div className="px-3 py-2.5 flex flex-col gap-2.5" style={{ borderColor: theme.border }}>
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                        style={
+                          settings.notifications
+                            ? {
+                                backgroundColor: accentIconBg,
+                                borderColor: `${theme.accent}33`,
+                                color: accentTextColor,
+                              }
+                            : {
+                                backgroundColor: neutralIconBg,
+                                borderColor: neutralIconBorder,
+                                color: theme.textSecondary,
+                              }
+                        }
+                      >
+                        {settings.notifications ? (
+                          <BellRing size={15} strokeWidth={2.2} />
+                        ) : (
+                          <BellOff size={15} strokeWidth={2} />
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                          {t('notifications') || 'تذكيرات الأذكار'}
+                        </p>
+                        <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                          {isArabic
+                            ? 'تذكير يومي لأذكار الصباح والمساء'
+                            : 'Daily morning & evening adhkar reminders'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.notifications}
+                      aria-label={t('notifications') || 'التذكيرات'}
+                      onClick={() => void handleToggleNotifications()}
+                      className="min-h-[36px] flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <span
+                        className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${
+                          settings.notifications ? 'justify-end' : 'justify-start'
+                        }`}
+                        style={{
+                          backgroundColor: settings.notifications ? switchTrackOn : switchTrackOff,
+                        }}
+                      >
+                        <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
+                  </div>
+
+                  {settings.notifications && (
+                    <div
+                      className="ps-10 pt-2.5 border-t flex flex-col gap-2.5"
+                      style={{ borderColor: theme.border }}
+                    >
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="flex flex-col gap-1">
+                          <span
+                            className="text-[10.5px] font-bold flex items-center gap-1"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            <Sunrise size={12} style={{ color: accentTextColor }} />
+                            <span>أذكار الصباح</span>
+                          </span>
+                          <input
+                            type="time"
+                            value={settings.morningReminderTime || '06:00'}
+                            onChange={(e) => {
+                              clearTodayReminderMarkers('morning');
+                              updateSettings({ morningReminderTime: e.target.value || '06:00' });
+                            }}
+                            className="w-full min-h-[34px] px-2 py-1 rounded-xl border text-xs font-bold tabular-nums focus:outline-none"
+                            style={{
+                              backgroundColor: segmentedBg,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            }}
+                          />
+                        </label>
+
+                        <label className="flex flex-col gap-1">
+                          <span
+                            className="text-[10.5px] font-bold flex items-center gap-1"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            <Moon size={12} style={{ color: accentTextColor }} />
+                            <span>أذكار المساء</span>
+                          </span>
+                          <input
+                            type="time"
+                            value={settings.eveningReminderTime || '18:00'}
+                            onChange={(e) => {
+                              clearTodayReminderMarkers('evening');
+                              updateSettings({ eveningReminderTime: e.target.value || '18:00' });
+                            }}
+                            className="w-full min-h-[34px] px-2 py-1 rounded-xl border text-xs font-bold tabular-nums focus:outline-none"
+                            style={{
+                              backgroundColor: segmentedBg,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <span
+                          className="flex items-center gap-1.5 font-semibold"
+                          style={{
+                            color:
+                              notifPermission === 'granted'
+                                ? '#2D8B6F'
+                                : notifPermission === 'denied'
+                                  ? '#C84F4F'
+                                  : theme.textSecondary,
+                          }}
+                        >
+                          <Clock size={11} />
+                          <span>
+                            {notifPermission === 'granted'
+                              ? 'إشعارات النظام مفعّلة ومجدولة يومياً'
+                              : notifPermission === 'denied'
+                                ? 'الإشعارات محظورة في المتصفح (يعمل التنبيه داخل التطبيق)'
+                                : notifPermission === 'unsupported'
+                                  ? 'التنبيهات نشطة داخل التطبيق يومياً'
+                                  : 'اسمح بإشعارات المتصفح لتصلك التنبيهات في الخلفية'}
+                          </span>
+                        </span>
+
+                        {notifPermission === 'default' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRequestBrowserPermission()}
+                            className="px-2.5 py-1 rounded-lg font-extrabold shrink-0 cursor-pointer whitespace-nowrap"
+                            style={{
+                              backgroundColor: activeSegmentBg,
+                              color: activeSegmentText,
+                            }}
+                          >
+                            تفعيل الإذن
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Data Management */}
+            <section>
+              <div className="flex items-baseline justify-between px-1 mb-2">
+                <h3
+                  className="text-xs font-extrabold tracking-wide"
+                  style={{ color: theme.textSecondary }}
+                >
+                  {t('dataManagement') || 'إدارة البيانات'}
+                </h3>
+              </div>
+
+              <div
+                className="rounded-2xl border overflow-hidden divide-y surface-card"
+                style={{ backgroundColor: cardBg, borderColor: theme.border }}
+              >
+                {hasRollbackSnapshot && (
                   <button
                     type="button"
-                    onClick={() => void handleSendTestNotification()}
-                    className="relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all active:scale-90 cursor-pointer"
-                    style={
-                      settings.notifications
-                        ? {
-                            backgroundColor: isGolden
-                              ? 'rgba(245, 196, 81, 0.22)'
-                              : theme.isDarkLike
-                                ? 'rgba(212, 168, 83, 0.2)'
-                                : 'rgba(212, 168, 83, 0.22)',
-                            color: isGolden
-                              ? '#FFD166'
-                              : theme.isDarkLike
-                                ? '#D4A853'
-                                : '#9A6B13',
-                          }
-                        : {
-                            backgroundColor: theme.cardElevated,
-                            color: theme.textSecondary,
-                          }
-                    }
-                    aria-label={t('sendTestNotification') || 'إرسال إشعار تجريبي'}
-                    title={t('sendTestNotification') || 'إرسال إشعار تجريبي'}
+                    onClick={handleRollback}
+                    className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                    style={{ borderColor: theme.border }}
                   >
-                    {settings.notifications ? (
-                      <BellRing size={19} strokeWidth={2.2} />
-                    ) : (
-                      <BellOff size={18} strokeWidth={2} />
-                    )}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/12 border border-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0">
+                        <RotateCcw size={15} />
+                      </div>
+                      <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                        {isArabic ? 'التراجع عن آخر تعديل' : 'Undo Last Change (Rollback)'}
+                      </p>
+                    </div>
+                    <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
                   </button>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold" style={{ color: theme.text }}>
-                      {t('notifications') || 'التذكيرات'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void handleSendTestNotification()}
-                      className="min-h-[32px] inline-flex items-center gap-1.5 text-xs font-bold hover:underline cursor-pointer"
-                      style={{
-                        color: settings.notifications
-                          ? isGolden
-                            ? '#FFD166'
-                            : theme.isDarkLike
-                              ? '#D4A853'
-                              : '#9A6B13'
-                          : theme.textSecondary,
-                      }}
-                    >
-                      <Send size={12} strokeWidth={2.2} />
-                      <span>{t('sendTestNotification') || 'إرسال إشعار تجريبي'}</span>
-                    </button>
-                  </div>
-                </div>
+                )}
+
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={settings.notifications}
-                  aria-label={t('notifications') || 'التذكيرات'}
-                  onClick={() => void handleToggleNotifications()}
-                  className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center shrink-0 ${
-                    settings.notifications ? 'justify-end' : 'justify-start'
-                  }`}
-                  style={{
-                    backgroundColor: settings.notifications ? switchTrackOn : switchTrackOff,
-                  }}
+                  onClick={handleResetSettings}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
                 >
-                  <span className="w-5 h-5 rounded-full bg-white shadow" />
-                </button>
-              </div>
-
-              {settings.notifications && (
-                <div
-                  className="rounded-xl p-3.5 flex flex-col gap-2.5"
-                  style={{
-                    backgroundColor: theme.cardElevated,
-                  }}
-                >
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <label className="flex flex-col gap-1">
-                      <span
-                        className="text-[11px] font-bold flex items-center gap-1"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        <Sunrise size={13} color={theme.accent} />
-                        <span>أذكار الصباح</span>
-                      </span>
-                      <input
-                        type="time"
-                        value={settings.morningReminderTime || '06:00'}
-                        onChange={(e) => {
-                          clearTodayReminderMarkers('morning');
-                          updateSettings({ morningReminderTime: e.target.value || '06:00' });
-                        }}
-                        className="w-full min-h-[38px] px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums focus:outline-none"
-                        style={{
-                          backgroundColor: cardBg,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        }}
-                      />
-                    </label>
-
-                    <label className="flex flex-col gap-1">
-                      <span
-                        className="text-[11px] font-bold flex items-center gap-1"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        <Moon size={13} color={theme.accent} />
-                        <span>أذكار المساء</span>
-                      </span>
-                      <input
-                        type="time"
-                        value={settings.eveningReminderTime || '18:00'}
-                        onChange={(e) => {
-                          clearTodayReminderMarkers('evening');
-                          updateSettings({ eveningReminderTime: e.target.value || '18:00' });
-                        }}
-                        className="w-full min-h-[38px] px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums focus:outline-none"
-                        style={{
-                          backgroundColor: cardBg,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span
-                      className="flex items-center gap-1.5 font-semibold"
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
                       style={{
-                        color:
-                          notifPermission === 'granted'
-                            ? '#2D8B6F'
-                            : notifPermission === 'denied'
-                              ? '#C84F4F'
-                              : theme.textSecondary,
+                        backgroundColor: neutralIconBg,
+                        borderColor: neutralIconBorder,
+                        color: neutralIconColor,
                       }}
                     >
-                      <Clock size={12} />
-                      <span>
-                        {notifPermission === 'granted'
-                          ? 'إشعارات النظام مفعّلة ومجدولة يومياً'
-                          : notifPermission === 'denied'
-                            ? 'الإشعارات محظورة في المتصفح (يعمل التنبيه داخل التطبيق)'
-                            : notifPermission === 'unsupported'
-                              ? 'التنبيهات نشطة داخل التطبيق يومياً'
-                              : 'اسمح بإشعارات المتصفح لتصلك التنبيهات في الخلفية'}
-                      </span>
-                    </span>
-
-                    {notifPermission === 'default' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRequestBrowserPermission()}
-                        className="px-2.5 py-1 rounded-lg font-extrabold shrink-0 cursor-pointer"
-                        style={{
-                          backgroundColor: isGolden ? '#F5C451' : '#D4A853',
-                          color: isGolden ? '#0B0A07' : '#173B2D',
-                        }}
-                      >
-                        تفعيل الإذن
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Daily Tasbih Reminder (تذكير يومي للتسبيح) */}
-            <div className="px-4 py-3.5 flex flex-col gap-3" style={{ borderColor: theme.border }}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                    style={{
-                      backgroundColor:
-                        (settings.dailyTasbihReminderEnabled ?? true)
-                          ? isGolden
-                            ? 'rgba(245, 196, 81, 0.22)'
-                            : 'rgba(45, 139, 111, 0.16)'
-                          : theme.cardElevated,
-                      color:
-                        (settings.dailyTasbihReminderEnabled ?? true)
-                          ? theme.accent
-                          : theme.textSecondary,
-                    }}
-                  >
-                    <Clock size={19} strokeWidth={2.2} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold" style={{ color: theme.text }}>
-                      {isArabic ? 'تذكير يومي للتسبيح' : 'Daily Tasbih Reminder'}
-                    </p>
-                    <p className="text-xs" style={{ color: theme.textSecondary }}>
-                      {isArabic
-                        ? 'إرسال تنبيه محلي يومي في الوقت الذي تحدده للتسبيح'
-                        : 'Sends a daily local notification at your chosen time'}
+                      <RotateCcw size={15} />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                      {t('resetSettings') || 'إعادة ضبط الإعدادات'}
                     </p>
                   </div>
-                </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </button>
+
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={settings.dailyTasbihReminderEnabled ?? true}
-                  aria-label={isArabic ? 'تذكير يومي للتسبيح' : 'Daily Tasbih Reminder'}
-                  onClick={() => void handleToggleDailyTasbihReminder()}
-                  className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center shrink-0 ${
-                    (settings.dailyTasbihReminderEnabled ?? true) ? 'justify-end' : 'justify-start'
-                  }`}
-                  style={{
-                    backgroundColor: (settings.dailyTasbihReminderEnabled ?? true)
-                      ? switchTrackOn
-                      : switchTrackOff,
-                  }}
+                  onClick={handleDeleteAll}
+                  className="w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 hover:bg-red-500/5 transition-colors cursor-pointer"
+                  style={{ borderColor: theme.border }}
                 >
-                  <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-red-500/12 border border-red-500/20 text-red-500 flex items-center justify-center shrink-0">
+                      <Trash2 size={15} />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold text-red-500 truncate">
+                      {t('deleteAllData') || 'حذف جميع البيانات'}
+                    </p>
+                  </div>
+                  <ChevronIcon size={16} color="#C84F4F" className="shrink-0" />
                 </button>
               </div>
+            </section>
 
-              {(settings.dailyTasbihReminderEnabled ?? true) && (
-                <div
-                  className="rounded-xl p-3.5 flex flex-col gap-3"
-                  style={{
-                    backgroundColor: theme.cardElevated,
-                  }}
+            {/* Support & Legal */}
+            <section>
+              <div className="flex items-baseline justify-between px-1 mb-2">
+                <h3
+                  className="text-xs font-extrabold tracking-wide"
+                  style={{ color: theme.textSecondary }}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
-                    <label className="flex-1 flex flex-col gap-1">
-                      <span
-                        className="text-[11px] font-bold flex items-center gap-1"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        <Clock size={13} color={theme.accent} />
-                        <span>{isArabic ? 'وقت التذكير اليومي' : 'Reminder Time'}</span>
-                      </span>
-                      <input
-                        type="time"
-                        value={settings.dailyTasbihReminderTime || '21:00'}
-                        onChange={(e) => {
-                          const nextTime = e.target.value || '21:00';
-                          clearTodayReminderMarkers('dailyTasbih');
-                          updateSettings({ dailyTasbihReminderTime: nextTime });
-                        }}
-                        className="w-full min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-extrabold tabular-nums focus:outline-none"
-                        style={{
-                          backgroundColor: cardBg,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        }}
-                      />
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleTestDailyTasbihReminder()}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-                      style={{
-                        backgroundColor: cardBg,
-                        borderColor: theme.accent,
-                        color: theme.accent,
-                      }}
-                    >
-                      <Send size={13} />
-                      <span>{isArabic ? 'تجربة التنبيه المحلي' : 'Test Reminder'}</span>
-                    </button>
-                  </div>
-
-                  {/* Quick Time Presets */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-bold" style={{ color: theme.textSecondary }}>
-                      {isArabic ? 'أوقات سريعة:' : 'Quick presets:'}
-                    </span>
-                    {[
-                      { time: '09:00', labelAr: '09:00 ص', labelEn: '9:00 AM' },
-                      { time: '16:00', labelAr: '04:00 م', labelEn: '4:00 PM' },
-                      { time: '21:00', labelAr: '09:00 م', labelEn: '9:00 PM' },
-                    ].map((preset) => {
-                      const active = (settings.dailyTasbihReminderTime || '21:00') === preset.time;
-                      return (
-                        <button
-                          key={preset.time}
-                          type="button"
-                          onClick={() => {
-                            clearTodayReminderMarkers('dailyTasbih');
-                            updateSettings({ dailyTasbihReminderTime: preset.time });
-                          }}
-                          className="min-h-[30px] px-2.5 py-0.5 rounded-lg border text-[11px] font-bold tabular-nums cursor-pointer transition-colors"
-                          style={
-                            active
-                              ? {
-                                  backgroundColor: theme.accent,
-                                  borderColor: theme.accent,
-                                  color: isGolden ? '#0B0A07' : '#173B2D',
-                                }
-                              : {
-                                  backgroundColor: cardBg,
-                                  borderColor: theme.border,
-                                  color: theme.textSecondary,
-                                }
-                          }
-                        >
-                          {isArabic ? preset.labelAr : preset.labelEn}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span
-                      className="font-semibold"
-                      style={{
-                        color:
-                          notifPermission === 'granted'
-                            ? '#2D8B6F'
-                            : notifPermission === 'denied'
-                              ? '#C84F4F'
-                              : theme.textSecondary,
-                      }}
-                    >
-                      {notifPermission === 'granted'
-                        ? isArabic
-                          ? 'إذن التنبيه المحلي مفعّل — سيصلك إشعار يومياً في الموعد المحدد'
-                          : 'Local notification permission granted'
-                        : notifPermission === 'denied'
-                          ? isArabic
-                            ? 'الإشعارات محظورة من المتصفح (سيظهر التنبيه داخل التطبيق)'
-                            : 'Browser permission denied (in-app alert active)'
-                          : isArabic
-                            ? 'اضغط "تفعيل الإذن" للسماح بإرسال إشعار محلي للنظام'
-                            : 'Allow browser permission for system local notifications'}
-                    </span>
-                    {notifPermission === 'default' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRequestBrowserPermission()}
-                        className="px-2.5 py-1 rounded-lg font-extrabold shrink-0 cursor-pointer"
-                        style={{
-                          backgroundColor: isGolden ? '#F5C451' : '#D4A853',
-                          color: isGolden ? '#0B0A07' : '#173B2D',
-                        }}
-                      >
-                        {isArabic ? 'تفعيل الإذن' : 'Allow'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-          </div>
-
-          <div className="flex flex-col gap-5">
-        {/* Data Management */}
-        <section>
-          <p className="text-xs font-extrabold px-1 mb-2" style={{ color: theme.textSecondary }}>
-            {t('dataManagement') || 'إدارة البيانات'}
-          </p>
-          <div
-            className="rounded-2xl border overflow-hidden divide-y surface-card"
-            style={{ backgroundColor: cardBg, borderColor: theme.border }}
-          >
-            <button
-              type="button"
-              onClick={handleExport}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#2D8B6F]/15 text-[#2D8B6F] flex items-center justify-center">
-                  <Download size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('exportData') || 'تصدير البيانات'}
-                  </p>
-                </div>
+                  {t('aboutSupport') || 'الدعم والمعلومات'}
+                </h3>
               </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
 
-            <button
-              type="button"
-              onClick={() => importInputRef.current?.click()}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#3777A8]/15 text-[#3777A8] flex items-center justify-center">
-                  <Upload size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {isArabic ? 'استيراد نسخة احتياطية' : 'Restore Backup'}
-                  </p>
-                </div>
-              </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => void handleImportFile(e)}
-              className="hidden"
-              aria-hidden="true"
-            />
-
-            {hasRollbackSnapshot && (
-              <button
-                type="button"
-                onClick={handleRollback}
-                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                style={{ borderColor: theme.border }}
+              <div
+                className="rounded-2xl border overflow-hidden divide-y surface-card"
+                style={{ backgroundColor: cardBg, borderColor: theme.border }}
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
-                    <RotateCcw size={18} />
-                  </div>
-                  <div className="text-start">
-                    <p className="text-sm font-bold" style={{ color: theme.text }}>
-                      {isArabic ? 'التراجع عن آخر تعديل' : 'Undo Last Change (Rollback)'}
+                <button
+                  type="button"
+                  onClick={() => void handleShare()}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: neutralIconBg,
+                        borderColor: neutralIconBorder,
+                        color: neutralIconColor,
+                      }}
+                    >
+                      <Share2 size={15} />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                      {t('shareApp') || 'مشاركة التطبيق'}
                     </p>
                   </div>
-                </div>
-                <ChevronIcon size={18} color={theme.textSecondary} />
-              </button>
-            )}
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </button>
 
-            <button
-              type="button"
-              onClick={handleResetSettings}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
-                  <RotateCcw size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold" style={{ color: theme.text }}>
-                    {t('resetSettings') || 'إعادة ضبط الإعدادات'}
-                  </p>
-                </div>
-              </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
+                <a
+                  href={getWhatsAppUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors`}
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl bg-emerald-500/12 border border-emerald-500/20 flex items-center justify-center shrink-0"
+                      style={{ color: isDarkLike ? '#34D399' : '#059669' }}
+                    >
+                      <MessageCircle size={15} />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                      {t('contactUsWhatsApp') || 'تواصل معنا عبر واتساب'}
+                    </p>
+                  </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </a>
 
-            <button
-              type="button"
-              onClick={handleDeleteAll}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-red-500/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center">
-                  <Trash2 size={18} />
-                </div>
-                <div className="text-start">
-                  <p className="text-sm font-bold text-red-500">
-                    {t('deleteAllData') || 'حذف جميع البيانات'}
-                  </p>
-                </div>
-              </div>
-              <ChevronIcon size={18} color="#C84F4F" />
-            </button>
-          </div>
-        </section>
+                <button
+                  type="button"
+                  onClick={onOpenPrivacy}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: neutralIconBg,
+                        borderColor: neutralIconBorder,
+                        color: neutralIconColor,
+                      }}
+                    >
+                      <ShieldCheck size={15} />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                      {t('privacy') || 'سياسة الخصوصية'}
+                    </p>
+                  </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </button>
 
-        {/* Support & Legal */}
-        <section>
-          <p className="text-xs font-extrabold px-1 mb-2" style={{ color: theme.textSecondary }}>
-            {t('aboutSupport') || 'الدعم والمعلومات'}
-          </p>
-          <div
-            className="rounded-2xl border overflow-hidden divide-y surface-card"
-            style={{ backgroundColor: cardBg, borderColor: theme.border }}
-          >
-            <button
-              type="button"
-              onClick={() => void handleShare()}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#3777A8]/15 text-[#3777A8] flex items-center justify-center">
-                  <Share2 size={18} />
-                </div>
-                <p className="text-sm font-bold" style={{ color: theme.text }}>
-                  {t('shareApp') || 'مشاركة التطبيق'}
-                </p>
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  className={`w-full min-h-[46px] px-3 py-2.5 flex items-center justify-between gap-2.5 ${rowHoverClass} transition-colors cursor-pointer`}
+                  style={{ borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: neutralIconBg,
+                        borderColor: neutralIconBorder,
+                        color: neutralIconColor,
+                      }}
+                    >
+                      <FileText size={15} />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold truncate" style={{ color: theme.text }}>
+                      {t('terms') || 'شروط الاستخدام'}
+                    </p>
+                  </div>
+                  <ChevronIcon size={16} color={theme.textSecondary} className="shrink-0" />
+                </button>
               </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
-
-            <a
-              href={getWhatsAppUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#25D366]/15 text-[#25D366] flex items-center justify-center">
-                  <MessageCircle size={18} />
-                </div>
-                <p className="text-sm font-bold" style={{ color: theme.text }}>
-                  {t('contactUsWhatsApp') || 'تواصل معنا عبر واتساب'}
-                </p>
-              </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </a>
-
-            <button
-              type="button"
-              onClick={onOpenPrivacy}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#2D8B6F]/15 text-[#2D8B6F] flex items-center justify-center">
-                  <ShieldCheck size={18} />
-                </div>
-                <p className="text-sm font-bold" style={{ color: theme.text }}>
-                  {t('privacy') || 'سياسة الخصوصية'}
-                </p>
-              </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenTerms}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              style={{ borderColor: theme.border }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#7656A8]/15 text-[#7656A8] flex items-center justify-center">
-                  <FileText size={18} />
-                </div>
-                <p className="text-sm font-bold" style={{ color: theme.text }}>
-                  {t('terms') || 'شروط الاستخدام'}
-                </p>
-              </div>
-              <ChevronIcon size={18} color={theme.textSecondary} />
-            </button>
-          </div>
-        </section>
+            </section>
           </div>
         </div>
 
@@ -1593,7 +1843,7 @@ export function SettingsPage({
           className="text-center text-xs font-semibold opacity-75 pb-2 tabular-nums"
           style={{ color: theme.textSecondary }}
         >
-          {t('appName') || 'سبّح'} • {t('version') || 'الإصدار'} {APP_VERSION}
+          {t('appName') || 'سبّح'} · {t('version') || 'الإصدار'} {APP_VERSION}
         </p>
       </main>
 

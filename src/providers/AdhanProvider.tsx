@@ -30,7 +30,11 @@ import {
   type MuezzinId,
 } from '@/utils/adhanAudioService';
 import { hapticService } from '@/utils/hapticService';
-import { getLocalDateKey, sendAppNotification } from '@/utils/notificationService';
+import {
+  getLocalDateKey,
+  registerNotificationServiceWorker,
+  sendAppNotification,
+} from '@/utils/notificationService';
 import {
   computeLocalPrayerTimings,
   computeSunnahMilestones,
@@ -933,6 +937,9 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!settings.notificationsEnabled || !todayTimings) return;
+
+    void registerNotificationServiceWorker();
+
     const cityClock = getNowInTimezone(nowMs, todayTimings.timezone);
     const currentSeconds =
       cityClock.hours * 3600 + cityClock.minutes * 60 + cityClock.seconds;
@@ -944,7 +951,8 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       if (mins === null) continue;
 
       const triggerSec = mins * 60 - offsetSec;
-      if (currentSeconds >= triggerSec && currentSeconds < triggerSec + 60) {
+      if (triggerSec < 0) continue;
+      if (currentSeconds >= triggerSec && currentSeconds < triggerSec + 180) {
         const alertId = `${cityClock.dateKey}_${key}_${settings.preAdhanOffsetMin}`;
         if (hasFiredAlert(alertId)) continue;
 
@@ -999,6 +1007,56 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     showToast,
     appSettings.vibration,
     t,
+  ]);
+
+  // Arm exact timeout for the next upcoming prayer notification and refresh immediately on tab resume
+  useEffect(() => {
+    if (!settings.notificationsEnabled || !todayTimings) return;
+
+    const cityClock = getNowInTimezone(Date.now(), todayTimings.timezone);
+    const currentSeconds =
+      cityClock.hours * 3600 + cityClock.minutes * 60 + cityClock.seconds;
+    const offsetSec = settings.preAdhanOffsetMin * 60;
+
+    let minWaitSec: number | null = null;
+    for (const key of PRAYER_ORDER) {
+      if (!settings.enabledPrayers[key]) continue;
+      const mins = parseHHMMToMinutes(todayTimings.timings[key]);
+      if (mins === null) continue;
+      const triggerSec = mins * 60 - offsetSec;
+      if (triggerSec > currentSeconds) {
+        const diff = triggerSec - currentSeconds;
+        if (minWaitSec === null || diff < minWaitSec) {
+          minWaitSec = diff;
+        }
+      }
+    }
+
+    const exactTimer =
+      minWaitSec !== null
+        ? window.setTimeout(() => setNowMs(Date.now()), minWaitSec * 1000 + 80)
+        : null;
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+
+    return () => {
+      if (exactTimer !== null) {
+        window.clearTimeout(exactTimer);
+      }
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+    };
+  }, [
+    todayTimings,
+    settings.notificationsEnabled,
+    settings.enabledPrayers,
+    settings.preAdhanOffsetMin,
   ]);
 
   const refreshTimings = useCallback(() => {

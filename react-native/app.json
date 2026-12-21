@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "سبّح | Sabbah",
+    "slug": "sabbah-islamic-tasbih",
+    "scheme": "sabbah",
+    "version": "1.13.2",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#141825"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sabbah.islamictasbih",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "لتحديد اتجاه القبلة ومواقيت الصلاة بدقة حسب موقعك الحالي.",
+        "NSMotionUsageDescription": "لتشغيل البوصلة المغناطيسية لتحديد اتجاه القبلة.",
+        "NSFaceIDUsageDescription": "لقفل التطبيق وحماية بيانات التسبيح الخاصة بك بالبصمة أو التعرف على الوجه.",
+        "NSPhotoLibraryUsageDescription": "لاختيار صورة خلفية مخصصة لصفحة المسبحة."
+      }
+    },
+    "android": {
+      "package": "com.sabbah.islamictasbih",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#141825"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "VIBRATE",
+        "POST_NOTIFICATIONS",
+        "SCHEDULE_EXACT_ALARM",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      "expo-location",
+      "expo-local-authentication",
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "لاختيار صورة خلفية مخصصة لشاشة التسبيح."
+        }
+      ]
+    ],
+    "extra": {
+      "supportsRTL": true,
+      "router": {}
+    }
+  }
+}

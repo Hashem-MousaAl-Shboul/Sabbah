@@ -15,6 +15,15 @@ export interface AdhkarAudioState {
   source: AdhkarAudioSource;
   trackIndex: number;
   trackCount: number;
+  queueIndex: number;
+  queueCount: number;
+  autoAdvance: boolean;
+}
+
+export interface AdhkarQueueItem {
+  id: string;
+  arabicText: string;
+  title?: string;
 }
 
 interface AudioTrack {
@@ -229,9 +238,18 @@ const HISN_PROPHETIC_ADHKAR_TRACKS: Record<string, AudioTrack[]> = {
 
 type Listener = (state: AdhkarAudioState) => void;
 
+function clampAudioSpeed(speed?: number): number {
+  if (typeof speed !== 'number' || !Number.isFinite(speed)) return 1.0;
+  return Math.max(0.75, Math.min(1.35, Math.round(speed * 100) / 100));
+}
+
 class AdhkarAudioService {
   private audio: HTMLAudioElement | null = null;
   private sessionToken = 0;
+  private loadTimeoutId: number | null = null;
+  private queueNextTimeoutId: number | null = null;
+  private queue: AdhkarQueueItem[] = [];
+  private playbackSpeed = 1.0;
   private listeners = new Set<Listener>();
   private state: AdhkarAudioState = {
     activeId: null,
@@ -241,6 +259,9 @@ class AdhkarAudioService {
     source: null,
     trackIndex: 0,
     trackCount: 0,
+    queueIndex: 0,
+    queueCount: 0,
+    autoAdvance: false,
   };
 
   hasSudaisRecording(dhikrId: string): boolean {
@@ -270,7 +291,22 @@ class AdhkarAudioService {
     };
   }
 
+  private clearTimers() {
+    if (this.loadTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.loadTimeoutId);
+      this.loadTimeoutId = null;
+    }
+    if (this.queueNextTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.queueNextTimeoutId);
+      this.queueNextTimeoutId = null;
+    }
+  }
+
   private cleanupAudioElement() {
+    if (this.loadTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.loadTimeoutId);
+      this.loadTimeoutId = null;
+    }
     if (this.audio) {
       try {
         this.audio.oncanplay = null;
@@ -286,14 +322,32 @@ class AdhkarAudioService {
     }
   }
 
+  setPlaybackSpeed(speed: number) {
+    this.playbackSpeed = clampAudioSpeed(speed);
+    if (this.audio) {
+      try {
+        this.audio.playbackRate = this.playbackSpeed;
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  setAutoAdvance(enabled: boolean) {
+    this.setState({ autoAdvance: enabled });
+  }
+
   stop() {
     this.sessionToken += 1;
+    this.clearTimers();
     this.cleanupAudioElement();
+    this.queue = [];
     ttsService.stop();
     if (
       this.state.activeId !== null ||
       this.state.isPlaying ||
-      this.state.isLoading
+      this.state.isLoading ||
+      this.state.queueCount > 0
     ) {
       this.setState({
         activeId: null,
@@ -303,8 +357,27 @@ class AdhkarAudioService {
         source: null,
         trackIndex: 0,
         trackCount: 0,
+        queueIndex: 0,
+        queueCount: 0,
+        autoAdvance: false,
       });
     }
+  }
+
+  private handleDhikrFinished(token: number) {
+    if (token !== this.sessionToken) return;
+    if (this.state.autoAdvance && this.queue.length > 0) {
+      const nextIdx = this.state.queueIndex + 1;
+      if (nextIdx < this.queue.length && typeof window !== 'undefined') {
+        this.queueNextTimeoutId = window.setTimeout(() => {
+          this.queueNextTimeoutId = null;
+          if (token !== this.sessionToken) return;
+          this.playQueueIndex(nextIdx);
+        }, 420);
+        return;
+      }
+    }
+    this.stop();
   }
 
   private speakFallback(
@@ -315,6 +388,7 @@ class AdhkarAudioService {
     ttsSpeed: number
   ) {
     if (token !== this.sessionToken) return;
+    const speed = clampAudioSpeed(ttsSpeed);
     this.setState({
       activeId: id,
       activeTitle: title || null,
@@ -326,8 +400,8 @@ class AdhkarAudioService {
     });
 
     const started = ttsService.speak(arabicText, {
-      rate: Math.max(0.72, Math.min(1.2, (ttsSpeed || 1) * 0.85)),
-      pitch: 0.88,
+      rate: Math.max(0.72, Math.min(1.25, speed * 0.86)),
+      pitch: 0.9,
       preferMaleArabic: true,
       skipCoordinator: true,
       onStart: () => {
@@ -336,16 +410,16 @@ class AdhkarAudioService {
       },
       onEnd: () => {
         if (token !== this.sessionToken) return;
-        this.stop();
+        this.handleDhikrFinished(token);
       },
       onError: () => {
         if (token !== this.sessionToken) return;
-        this.stop();
+        this.handleDhikrFinished(token);
       },
     });
 
     if (!started && token === this.sessionToken) {
-      this.stop();
+      this.handleDhikrFinished(token);
     }
   }
 
@@ -361,7 +435,7 @@ class AdhkarAudioService {
   ) {
     if (token !== this.sessionToken) return;
     if (index >= tracks.length) {
-      this.stop();
+      this.handleDhikrFinished(token);
       return;
     }
 
@@ -383,10 +457,28 @@ class AdhkarAudioService {
 
     const audio = new Audio(track.url);
     audio.preload = 'auto';
+    audio.playbackRate = clampAudioSpeed(ttsSpeed);
+    (audio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
     this.audio = audio;
+
+    // 6s stall safeguard: switch smoothly to Arabic TTS if network MP3 stalls
+    if (typeof window !== 'undefined') {
+      this.loadTimeoutId = window.setTimeout(() => {
+        if (token !== this.sessionToken || this.audio !== audio || !this.state.isLoading) {
+          return;
+        }
+        this.cleanupAudioElement();
+        this.speakFallback(token, id, title, arabicText, this.playbackSpeed);
+      }, 6000);
+    }
 
     audio.onplaying = () => {
       if (token !== this.sessionToken || this.audio !== audio) return;
+      if (this.loadTimeoutId !== null && typeof window !== 'undefined') {
+        window.clearTimeout(this.loadTimeoutId);
+        this.loadTimeoutId = null;
+      }
+      audio.playbackRate = this.playbackSpeed;
       this.setState({ isPlaying: true, isLoading: false });
     };
 
@@ -400,39 +492,56 @@ class AdhkarAudioService {
         tracks,
         sourceKind,
         index + 1,
-        ttsSpeed
+        this.playbackSpeed
       );
     };
 
     audio.onerror = () => {
       if (token !== this.sessionToken || this.audio !== audio) return;
       this.cleanupAudioElement();
-      this.speakFallback(token, id, title, arabicText, ttsSpeed);
+      this.speakFallback(token, id, title, arabicText, this.playbackSpeed);
     };
 
-    void audio.play().catch(() => {
-      if (token !== this.sessionToken || this.audio !== audio) return;
-      this.cleanupAudioElement();
-      this.speakFallback(token, id, title, arabicText, ttsSpeed);
-    });
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      void playPromise.catch(() => {
+        if (token !== this.sessionToken || this.audio !== audio) return;
+        this.cleanupAudioElement();
+        this.speakFallback(token, id, title, arabicText, this.playbackSpeed);
+      });
+    }
   }
 
-  togglePlay(
+  private startDhikrPlayback(
     id: string,
     arabicText: string,
-    options?: { title?: string; ttsSpeed?: number }
-  ) {
-    if (this.state.activeId === id) {
-      this.stop();
-      return;
+    options?: {
+      title?: string;
+      ttsSpeed?: number;
+      queueIndex?: number;
+      queueCount?: number;
+      autoAdvance?: boolean;
     }
-
+  ) {
     audioCoordinator.claimFocus('adhkar');
+    this.clearTimers();
     this.cleanupAudioElement();
     ttsService.stop();
 
     const token = ++this.sessionToken;
-    const ttsSpeed = options?.ttsSpeed ?? 1.0;
+    this.playbackSpeed = clampAudioSpeed(options?.ttsSpeed ?? this.playbackSpeed);
+
+    if (
+      options?.queueIndex !== undefined ||
+      options?.queueCount !== undefined ||
+      options?.autoAdvance !== undefined
+    ) {
+      this.setState({
+        queueIndex: options?.queueIndex ?? this.state.queueIndex,
+        queueCount: options?.queueCount ?? this.state.queueCount,
+        autoAdvance: options?.autoAdvance ?? this.state.autoAdvance,
+      });
+    }
 
     const sudaisTracks = SUDAIS_QURAN_ADHKAR_TRACKS[id];
     if (sudaisTracks && sudaisTracks.length > 0) {
@@ -444,7 +553,7 @@ class AdhkarAudioService {
         sudaisTracks,
         'sudais_quran',
         0,
-        ttsSpeed
+        this.playbackSpeed
       );
       return;
     }
@@ -459,12 +568,89 @@ class AdhkarAudioService {
         hisnTracks,
         'hisn_mp3',
         0,
-        ttsSpeed
+        this.playbackSpeed
       );
       return;
     }
 
-    this.speakFallback(token, id, options?.title, arabicText, ttsSpeed);
+    this.speakFallback(token, id, options?.title, arabicText, this.playbackSpeed);
+  }
+
+  private playQueueIndex(index: number) {
+    if (index < 0 || index >= this.queue.length) {
+      this.stop();
+      return;
+    }
+    const item = this.queue[index];
+    this.startDhikrPlayback(item.id, item.arabicText, {
+      title: item.title,
+      ttsSpeed: this.playbackSpeed,
+      queueIndex: index,
+      queueCount: this.queue.length,
+      autoAdvance: true,
+    });
+  }
+
+  playPlaylist(
+    items: AdhkarQueueItem[],
+    options?: { startIndex?: number; ttsSpeed?: number }
+  ) {
+    if (!items || items.length === 0) return;
+    this.queue = items;
+    if (options?.ttsSpeed !== undefined) {
+      this.playbackSpeed = clampAudioSpeed(options.ttsSpeed);
+    }
+    const startIdx = Math.max(0, Math.min(items.length - 1, options?.startIndex ?? 0));
+    this.playQueueIndex(startIdx);
+  }
+
+  playNext() {
+    if (this.queue.length === 0) return;
+    const nextIdx = this.state.queueIndex + 1;
+    if (nextIdx < this.queue.length) {
+      this.playQueueIndex(nextIdx);
+    } else {
+      this.stop();
+    }
+  }
+
+  playPrevious() {
+    if (this.queue.length === 0) return;
+    const prevIdx = Math.max(0, this.state.queueIndex - 1);
+    this.playQueueIndex(prevIdx);
+  }
+
+  togglePlay(
+    id: string,
+    arabicText: string,
+    options?: { title?: string; ttsSpeed?: number; queue?: AdhkarQueueItem[] }
+  ) {
+    if (this.state.activeId === id) {
+      this.stop();
+      return;
+    }
+
+    if (options?.queue && options.queue.length > 0) {
+      this.queue = options.queue;
+      const idx = Math.max(0, options.queue.findIndex((q) => q.id === id));
+      this.startDhikrPlayback(id, arabicText, {
+        title: options?.title,
+        ttsSpeed: options?.ttsSpeed,
+        queueIndex: idx,
+        queueCount: options.queue.length,
+        autoAdvance: this.state.autoAdvance,
+      });
+      return;
+    }
+
+    this.queue = [];
+    this.startDhikrPlayback(id, arabicText, {
+      title: options?.title,
+      ttsSpeed: options?.ttsSpeed,
+      queueIndex: 0,
+      queueCount: 0,
+      autoAdvance: false,
+    });
   }
 }
 

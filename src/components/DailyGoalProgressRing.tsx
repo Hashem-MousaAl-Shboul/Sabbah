@@ -125,11 +125,11 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
 
   return (
     <>
-      <div className="px-3.5 py-2 flex items-center justify-between gap-3">
+      <div className="px-3 py-1.5 flex items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={onOpenStatistics}
-          className="flex items-center gap-3 flex-1 min-w-0 text-start cursor-pointer group"
+          className="flex items-center gap-2.5 flex-1 min-w-0 text-start cursor-pointer group"
           aria-label={`${dailyGoalLabel}: ${metrics.safeToday} / ${metrics.safeGoal} (${metrics.percentage}%)`}
         >
           {/* Circular Progress Ring Visualizer */}
@@ -139,11 +139,11 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label={dailyGoalLabel}
-            className="relative w-11 h-11 shrink-0 flex items-center justify-center"
+            className="relative w-9 h-9 shrink-0 flex items-center justify-center"
           >
             <svg
-              width={44}
-              height={44}
+              width={36}
+              height={36}
               viewBox="0 0 56 56"
               className="-rotate-90"
               aria-hidden="true"
@@ -176,7 +176,7 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
               />
             </svg>
             <span
-              className="absolute inset-0 flex items-center justify-center text-[10.5px] font-extrabold tabular-nums"
+              className="absolute inset-0 flex items-center justify-center text-[9.5px] font-extrabold tabular-nums"
               style={{ color: accentColor }}
             >
               {metrics.percentage}%
@@ -226,7 +226,7 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
         <button
           type="button"
           onClick={handleOpenGoalEditor}
-          className="min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-transform active:scale-95"
+          className="min-h-[32px] px-2 rounded-lg border text-[10.5px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-transform active:scale-95"
           style={{
             borderColor: isGolden
               ? 'rgba(245, 196, 81, 0.35)'
@@ -257,7 +257,7 @@ export const DailyGoalProgressRing = memo(function DailyGoalProgressRing({
           <form
             onSubmit={handleSaveGoal}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[400px] rounded-t-[28px] sm:rounded-[28px] p-5 shadow-2xl border"
+            className="w-full max-w-[310px] rounded-t-[20px] sm:rounded-[20px] p-3.5 shadow-2xl border"
             style={{
               backgroundColor: theme.card,
               color: theme.text,
