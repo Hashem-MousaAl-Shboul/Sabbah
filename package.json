@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "ci": "npm run lint && npm run test && npm run build",
+    "start": "node server.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 3000"
   },
   "dependencies": {

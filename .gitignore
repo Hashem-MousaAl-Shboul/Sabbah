@@ -1,8 +1,30 @@
+# Dependencies
 node_modules
-.env
-.expo
-.rork
-
-# Cloudflare Functions
 functions/node_modules
 !functions/package.json
+
+# Build outputs & caches
+dist
+dist-ssr
+*.tsbuildinfo
+.vite
+.cache
+
+# Environment & secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Platform & mobile local artifacts
+.expo
+.rork
+.aistudio
+react-native/node_modules
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
